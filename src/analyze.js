@@ -158,6 +158,29 @@ export function analyze(
     );
   }
 
+  // Inspect declared commands only. Presence is a readiness hint, not proof that a check passes.
+  for (const [path, content] of entries.filter(([path]) => /(?:^|\/)package\.json$/.test(path))) {
+    let manifest;
+    try { manifest = JSON.parse(content.replace(/^\uFEFF/, '')); } catch { continue; }
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) continue;
+    const scripts = manifest.scripts ?? {};
+    const script = name => Object.hasOwn(scripts, name) && typeof scripts[name] === 'string' ? scripts[name].trim() : '';
+    const test = script('test');
+    if (!test || /^echo\s+(?:"Error: no test specified"|'Error: no test specified'|Error: no test specified)(?:\s*&&\s*exit\s+1)?$/.test(test)) {
+      add(`ci.npm-test:${path}`, 'medium', 'Review the npm test script',
+        [path, test ? 'Default npm test placeholder' : 'No non-empty npm test script'],
+        'Define a real test command if applicable. A declared script does not prove test coverage.');
+    }
+    if (!script('lint')) {
+      add(`ci.npm-lint:${path}`, 'low', 'Consider an npm lint script',
+        [path, 'No non-empty npm lint script'], 'Document or define the project lint command if applicable.');
+    }
+    if (!script('build')) {
+      add(`ci.npm-build:${path}`, 'low', 'Consider an npm build script',
+        [path, 'No non-empty npm build script'], 'Document or define the project build command if applicable.');
+    }
+  }
+
   if (!paths.some(path => /^(?:license|copying)(?:\.[^/]+)?$/i.test(path))) {
     add(
       'license.missing',
