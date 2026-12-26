@@ -1,6 +1,6 @@
 # RepoRelief maintenance plan
 
-2 files · 0 source files · 0 test files · 3 findings
+2 files · 0 source files · 0 test files · 6 findings
 
 ## [medium] Repair a missing local Markdown target
 
@@ -19,6 +19,24 @@ Add CI that runs the actual project checks on pushes and pull requests.
 - No root license file found
 
 Choose and add a license appropriate to the project.
+
+## [low] Review missing community documentation
+
+- CONTRIBUTING.md (root or .github/)
+
+Document contribution steps and the project checks.
+
+## [low] Review missing community documentation
+
+- SECURITY.md (root or .github/)
+
+Document how to report security vulnerabilities privately.
+
+## [low] Review missing community documentation
+
+- CODE_OF_CONDUCT.md (root or .github/)
+
+Document community behavior expectations and reporting channels.
 
 ## Change review
 
