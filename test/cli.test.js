@@ -108,3 +108,21 @@ test('--output saves the report to a new nested file and keeps stdout empty', as
     await rm(out, { recursive: true, force: true });
   }
 });
+
+test('--init writes a valid starter config and refuses to overwrite without --force', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-'));
+  const file = join(root, '.reporeliefrc.json');
+  try {
+    run(root, '--init');
+    const starter = JSON.parse(await readFile(file, 'utf8'));
+    assert.match(starter.$schema, /reporelief\.schema\.json$/);
+    await writeFile(file, '{"ignore":["a"]}');
+    const refused = spawnSync(process.execPath, [fileURLToPath(cli), root, '--init'], { encoding: 'utf8' });
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /--force/);
+    assert.equal(await readFile(file, 'utf8'), '{"ignore":["a"]}');
+    run(root, '--init', '--force');
+    assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), starter);
+    assert.equal(JSON.parse(run(root, '--json')).summary.files, 1);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
