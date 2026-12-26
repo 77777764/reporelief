@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
-import { resolve, join } from 'node:path';
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, resolve, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { configName, maxConfigBytes, parseConfig } from '../src/config.js';
 import { analyze, toMarkdown } from '../src/analyze.js';
@@ -24,7 +24,10 @@ try {
       format: { type: 'string' },
       'fail-on': { type: 'string' },
       'init-checklist': { type: 'boolean' },
+      init: { type: 'boolean' },
+      force: { type: 'boolean' },
       config: { type: 'string' },
+      output: { type: 'string' },
       'fix-links': { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       write: { type: 'boolean' }
@@ -36,21 +39,29 @@ try {
 const { values, positionals } = parsed;
 if (values.help) {
   console.log(`Usage: reporelief [directory] [--format table|json|markdown] [--changed BASE]
-                   [--fail-on high|medium|low] [--json] [--config PATH]
-       reporelief [directory] --init-checklist [--config PATH]
+                   [--fail-on high|medium|low] [--json] [--config PATH] [--output FILE]
+       reporelief [directory] --init-checklist [--config PATH] [--output FILE]
+       reporelief [directory] --init [--force] [--config PATH]
        reporelief [directory] --fix-links [--dry-run | --write] [--config PATH]
+--output FILE saves the report to a new UTF-8 file and creates parent directories.
 --config PATH overrides the default .reporeliefrc.json in the scanned directory.
 Default output is Markdown. --json aliases --format json.
 --fail-on exits 2 for findings at or above the threshold.
 --init-checklist prints Markdown tasks grouped by priority.
+--init writes a starter config and refuses to replace one unless --force is given.
 --fix-links previews a unified diff. Add --write to apply the suggested edits.
 Test matching is a filename heuristic. Coverage is never measured.`);
   process.exit(0);
 }
 const checklist = values['init-checklist'];
+if (values.init) {
+  for (const key of ['json', 'changed', 'format', 'fail-on', 'init-checklist', 'fix-links', 'dry-run', 'write', 'output']) {
+    if (key in values) usageError('--' + key + ' and --init cannot be used together.');
+  }
+} else if (values.force) usageError('--force requires --init.');
 const fixLinks = values['fix-links'];
 if (fixLinks) {
-  for (const key of ['json', 'changed', 'format', 'fail-on', 'init-checklist']) {
+  for (const key of ['json', 'changed', 'format', 'fail-on', 'init-checklist', 'output']) {
     if (key in values) usageError('--' + key + ' and --fix-links cannot be used together.');
   }
   if (values.write && values['dry-run']) usageError('--dry-run and --write cannot be used together.');
@@ -74,8 +85,35 @@ if (values.changed !== undefined && (!values.changed || values.changed.startsWit
 if (values.config !== undefined && (!values.config || values.config.startsWith('-'))) {
   usageError('--config requires a path');
 }
+if (values.output !== undefined && (!values.output || values.output.startsWith('-'))) {
+  usageError('--output requires a file path');
+}
 const directory = positionals[0] ?? '.';
 let root, config;
+
+async function initConfig() {
+  const path = values.config === undefined ? join(root, configName) : resolve(values.config);
+  const starter = { $schema: 'https://raw.githubusercontent.com/brunnojob/reporelief/main/reporelief.schema.json', ignore: [], testPatterns: [], severity: {} };
+  const text = JSON.stringify(starter, null, 2) + '\n';
+  try {
+    await writeFile(path, text, { flag: 'wx' });
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    if (!values.force) throw new Error(`${path} already exists. Use --force to replace the config.`);
+
+    const info = await lstat(path);
+    if (!info.isFile()) throw new Error(`${path} is not a regular file.`);
+    const tempDir = await mkdtemp(join(dirname(path), '.reporelief-init-'));
+    try {
+      const temp = join(tempDir, configName);
+      await writeFile(temp, text, { flag: 'wx', mode: info.mode & 0o777 });
+      await rename(temp, path);
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  }
+  console.error('Wrote %s.', path);
+}
 
 async function loadConfig(path, explicit) {
   try {
@@ -204,18 +242,34 @@ function toTable(report) {
 
 try {
   root = await realpath(resolve(directory));
-  config = await loadConfig(values.config === undefined ? join(root, configName) : resolve(values.config), values.config !== undefined);
-  await walk();
-  if (fixLinks) await repairLinks();
-  else report();
+  if (values.init) {
+    if (!(await lstat(root)).isDirectory()) throw new Error(`${root} is not a directory.`);
+    await initConfig();
+  } else {
+    config = await loadConfig(values.config === undefined ? join(root, configName) : resolve(values.config), values.config !== undefined);
+    await walk();
+    if (fixLinks) await repairLinks();
+    else await report();
+  }
 } catch (error) { console.error('RepoRelief: %s', error.message); process.exitCode = 1; }
 
-function report() {
+async function report() {
   const { changed, renames } = readChanges(values.changed);
   const report = analyze(files, changed, availablePaths, renames, config);
-  if (checklist) process.stdout.write(toChecklist(report));
-  else if (format === 'json') console.log(JSON.stringify(report, null, 2));
-  else console.log(format === 'table' ? toTable(report) : toMarkdown(report));
+  const text = checklist ? toChecklist(report) :
+    (format === 'json' ? JSON.stringify(report, null, 2) : format === 'table' ? toTable(report) : toMarkdown(report)) + '\n';
+  if (values.output === undefined) process.stdout.write(text);
+  else {
+    const target = resolve(values.output);
+    await mkdir(dirname(target), { recursive: true });
+    try {
+      await writeFile(target, text, { encoding: 'utf8', flag: 'wx' });
+    } catch (error) {
+      if (error.code === 'EEXIST') throw new Error(`${target} already exists. Choose a new report path.`);
+      throw error;
+    }
+    console.error('Report written to %s', values.output);
+  }
   if (threshold && report.findings.some(f => priorities.indexOf(f.priority) <= priorities.indexOf(threshold))) {
     process.exitCode = 2;
   }

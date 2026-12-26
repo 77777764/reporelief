@@ -103,11 +103,15 @@ Each checkbox pairs evidence with a suggested next step. A clean audit prints no
 Review paths before sharing the output, for example with `gh issue create --body-file checklist.md`.
 Use `--json` or `--changed` separately for the full report or a change review.
 
+`--output FILE` saves the report as UTF-8 and creates missing parent directories. Use a new path for each report. The CLI prints the destination to stderr.
+
 `--changed` uses `git diff BASE...HEAD`. It requires the base revision in the target repository and excludes uncommitted changes. A comparison against the current branch produces no changed files.
 
 ## Project configuration
 
 Put `.reporeliefrc.json` in the directory you scan. The CLI and browser use the existing defaults when it is absent. To use a different file in the CLI, pass `--config PATH` (relative to your working directory); this replaces the root config rather than merging with it. An explicitly requested missing file or an invalid config reports an error.
+
+Run `node bin/reporelief.js /path/to/project --init` to write a starter `.reporeliefrc.json` that references the schema. Add `--force` to replace an existing regular config file. Use `--config PATH` to choose a different file in an existing directory.
 
 ```json
 {
