@@ -31,7 +31,7 @@ RepoRelief turns visible repository signals into a prioritized queue with file-l
 | “Where should I add tests?” | Flags modules without matching test filenames |
 | “I'm afraid to touch this file” | Highlights large modules and suggests characterization tests |
 | “What do I review?” | Builds a change checklist and lists matching tests from a Git diff |
-| “Checks only run on my machine” | Detects missing GitHub Actions workflows |
+| “Checks only run on my machine” | Detects missing GitHub Actions workflows and gaps in declared npm scripts |
 | “Can we reuse this?” | Detects a missing root license |
 
 ## Inspect a real finding before running anything
@@ -65,6 +65,8 @@ from the directory to scan.
 Use `--format table` for a priority summary, `--format json` (or `--json`) for
 automation, or `--format markdown` for the default plan. Test matches use
 filename and directory heuristics. RepoRelief never measures coverage.
+
+For supplied valid `package.json` files, the audit flags missing or blank `scripts.test` and the default npm init test placeholder. Missing lint/build scripts are low-priority suggestions; not every project needs them. Scripts are never executed or validated, and unreadable or invalid manifests are not assessed. Configure the rule families `ci.npm-test`, `ci.npm-lint` and `ci.npm-build` to suit your repository.
 
 With `--fail-on high|medium|low`, exit status 2 means at least one finding
 met or exceeded the threshold. A successful scan otherwise exits 0.
