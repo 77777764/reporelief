@@ -66,12 +66,26 @@ export function analyze(
   changed = [],
   availablePaths = Object.keys(files),
   renames = new Map(),
-  config = parseConfig(files[configName])
+  config = parseConfig(files[configName]),
+  { includeLocations = false } = {}
 ) {
   const entries = Object.entries(files).map(([path, content]) => [
     normalizePath(path),
     content
   ]).filter(([path]) => !config.ignored(path));
+
+  // The shared report normalizes paths for Windows-style input. SARIF
+  // artifact URIs must instead name the exact scanned file (a POSIX filename
+  // may contain a literal backslash). A normalized collision is ambiguous.
+  const artifactPaths = new Map();
+  if (includeLocations) {
+    for (const original of Object.keys(files)) {
+      const normalized = normalizePath(original);
+      if (config.ignored(normalized)) continue;
+      const safe = original.split('/').every(part => part && part !== '.' && part !== '..');
+      artifactPaths.set(normalized, safe && !artifactPaths.has(normalized) ? original : null);
+    }
+  }
 
   const paths = entries.map(([path]) => path);
   const inventory = [...new Set(availablePaths.map(normalizePath).filter(path => !config.ignored(path)))];
@@ -88,9 +102,15 @@ export function analyze(
 
   const findings = [];
 
-  const add = (id, priority, title, evidence, action) => {
+  const add = (id, priority, title, evidence, action, locations = []) => {
     priority = config.severity[id.split(':', 1)[0]] ?? priority;
-    if (priority !== 'off') findings.push({ id, priority, title, evidence, action });
+    if (priority !== 'off') findings.push({
+      id, priority, title, evidence, action,
+      ...(includeLocations ? { locations: locations.map(location => {
+        const path = artifactPaths.get(location.path);
+        return path ? { ...location, path } : null;
+      }) } : {})
+    });
   };
 
   const linkReviews = [];
@@ -112,7 +132,8 @@ export function analyze(
       [evidence],
       suggestion
         ? `Git rename suggestion: ${suggestion} (repository path). Verify before updating the link.`
-        : 'Restore the target or update the link relative to the source file directory. Only local path existence is checked.'
+        : 'Restore the target or update the link relative to the source file directory. Only local path existence is checked.',
+      [{ path: link.source, line: link.line }]
     );
   }
 
@@ -142,7 +163,8 @@ export function analyze(
           'medium',
           `Document ${section}`,
           [readme[0]],
-          `Add a ${section} section with commands verified by a maintainer.`
+          `Add a ${section} section with commands verified by a maintainer.`,
+          [{ path: readme[0] }]
         );
       }
     }
@@ -169,15 +191,15 @@ export function analyze(
     if (!test || /^echo\s+(?:"Error: no test specified"|'Error: no test specified'|Error: no test specified)(?:\s*&&\s*exit\s+1)?$/.test(test)) {
       add(`ci.npm-test:${path}`, 'medium', 'Review the npm test script',
         [path, test ? 'Default npm test placeholder' : 'No non-empty npm test script'],
-        'Define a real test command if applicable. A declared script does not prove test coverage.');
+        'Define a real test command if applicable. A declared script does not prove test coverage.', [{ path }]);
     }
     if (!script('lint')) {
       add(`ci.npm-lint:${path}`, 'low', 'Consider an npm lint script',
-        [path, 'No non-empty npm lint script'], 'Document or define the project lint command if applicable.');
+        [path, 'No non-empty npm lint script'], 'Document or define the project lint command if applicable.', [{ path }]);
     }
     if (!script('build')) {
       add(`ci.npm-build:${path}`, 'low', 'Consider an npm build script',
-        [path, 'No non-empty npm build script'], 'Document or define the project build command if applicable.');
+        [path, 'No non-empty npm build script'], 'Document or define the project build command if applicable.', [{ path }]);
     }
   }
 
@@ -211,7 +233,8 @@ export function analyze(
       'medium',
       'Review modules without matching test names',
       unmatched,
-      'Check existing integration coverage first; add behavior tests for uncovered boundaries and failure paths. Filename and directory matching is a heuristic, not coverage.'
+      'Check existing integration coverage first; add behavior tests for uncovered boundaries and failure paths. Filename and directory matching is a heuristic, not coverage.',
+      unmatched.map(path => ({ path }))
     );
   }
 
@@ -224,15 +247,18 @@ export function analyze(
         'medium',
         'Review a large module before changing it',
         [`${path}: ${lines.length} lines`],
-        'Identify public behavior and add characterization tests before extracting responsibilities.'
+        'Identify public behavior and add characterization tests before extracting responsibilities.',
+        [{ path }]
       );
     }
 
     const markers = [];
+    const markerLocations = [];
 
     for (let index = 0; index < lines.length; index++) {
       if (/\b(?:TODO|FIXME|HACK)\b/.test(lines[index])) {
         markers.push(`${path}:${index + 1}`);
+        if (includeLocations) markerLocations.push({ path, line: index + 1 });
       }
     }
 
@@ -242,7 +268,8 @@ export function analyze(
         'low',
         'Triage maintenance markers',
         markers,
-        'Validate each marker and convert actionable work into a scoped issue.'
+        'Validate each marker and convert actionable work into a scoped issue.',
+        markerLocations
       );
     }
   }

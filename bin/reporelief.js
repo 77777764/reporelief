@@ -4,6 +4,7 @@ import { dirname, resolve, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { configName, maxConfigBytes, parseConfig } from '../src/config.js';
 import { analyze, toMarkdown } from '../src/analyze.js';
+import { toSarif } from '../src/sarif.js';
 import { suggestLinkFixes, unifiedDiff, writeLinkFix } from '../src/fix-links.js';
 import { parseArgs } from 'node:util';
 
@@ -38,7 +39,7 @@ try {
 }
 const { values, positionals } = parsed;
 if (values.help) {
-  console.log(`Usage: reporelief [directory] [--format table|json|markdown] [--changed BASE]
+  console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif] [--changed BASE]
                    [--fail-on high|medium|low] [--json] [--config PATH] [--output FILE]
        reporelief [directory] --init-checklist [--config PATH] [--output FILE]
        reporelief [directory] --init [--force] [--config PATH]
@@ -76,7 +77,7 @@ if (checklist) {
   }
 }
 if (values.json && format !== 'json') usageError('Conflicting output formats');
-if (!['json', 'markdown', 'table'].includes(format)) usageError('Invalid --format');
+if (!['json', 'markdown', 'table', 'sarif'].includes(format)) usageError('Invalid --format');
 if (threshold !== undefined && !priorities.includes(threshold)) usageError('Invalid --fail-on');
 if (positionals.length > 1) usageError('Expected one directory');
 if (values.changed !== undefined && (!values.changed || values.changed.startsWith('-'))) {
@@ -255,9 +256,10 @@ try {
 
 async function report() {
   const { changed, renames } = readChanges(values.changed);
-  const report = analyze(files, changed, availablePaths, renames, config);
+  const report = analyze(files, changed, availablePaths, renames, config, { includeLocations: format === 'sarif' });
   const text = checklist ? toChecklist(report) :
-    (format === 'json' ? JSON.stringify(report, null, 2) : format === 'table' ? toTable(report) : toMarkdown(report)) + '\n';
+    (format === 'json' ? JSON.stringify(report, null, 2) : format === 'sarif' ? JSON.stringify(toSarif(report), null, 2) :
+      format === 'table' ? toTable(report) : toMarkdown(report)) + '\n';
   if (values.output === undefined) process.stdout.write(text);
   else {
     const target = resolve(values.output);

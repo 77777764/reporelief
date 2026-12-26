@@ -63,8 +63,15 @@ To try this checkout before publication, run `npm pack` here and then
 from the directory to scan.
 
 Use `--format table` for a priority summary, `--format json` (or `--json`) for
-automation, or `--format markdown` for the default plan. Test matches use
+automation, `--format sarif` for SARIF 2.1.0 dashboards, or `--format markdown` for the default plan. Test matches use
 filename and directory heuristics. RepoRelief never measures coverage.
+
+SARIF maps high, medium and low findings to error, warning and note levels.
+Each concrete file or line has its own result; repository-wide findings without
+a real file remain in the report without a location (some dashboards may not
+display those). Ambiguous normalized paths also remain locationless. Artifact
+URIs are relative to the scanned directory, without its absolute local path.
+Use the scan root as the source root in consuming tools.
 
 For supplied valid `package.json` files, the audit flags missing or blank `scripts.test` and the default npm init test placeholder. Missing lint/build scripts are low-priority suggestions; not every project needs them. Scripts are never executed or validated, and unreadable or invalid manifests are not assessed. Configure the rule families `ci.npm-test`, `ci.npm-lint` and `ci.npm-build` to suit your repository.
 
@@ -89,6 +96,9 @@ node bin/reporelief.js /path/to/your/project
 ```bash
 # Structured output for your own tools
 node bin/reporelief.js /path/to/project --json
+
+# Export SARIF findings for compatible tools
+node bin/reporelief.js /path/to/project --format sarif --output maintenance.sarif
 
 # Save an actionable Markdown plan
 node bin/reporelief.js /path/to/project > maintenance-plan.md
