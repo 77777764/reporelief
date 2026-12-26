@@ -178,6 +178,13 @@ For reproducible integrations, pin the tool checkout to a reviewed commit SHA. K
 </details>
 
 <details>
+<summary><strong>Use it in GitLab CI or Bitbucket Pipelines</strong></summary>
+
+Copy the [GitLab CI example](examples/.gitlab-ci.yml) or the [Bitbucket Pipelines example](examples/bitbucket-pipelines.yml) to the corresponding configuration file at your repository root. Both use Node.js 22, fetch a pinned public RepoRelief revision into a temporary directory outside the scanned checkout, and run the audit without installing dependencies. The image pull and initial tool checkout need network access; the audit itself runs offline without an API token. Download `maintenance-plan.md` from your CI artifacts. Review the report before sharing it, since it contains repository evidence. Findings are advisory; update the pinned SHA only after reviewing the new revision.
+
+</details>
+
+<details>
 <summary><strong>Post one sticky PR upkeep comment</strong></summary>
 
 This workflow compares the pull request's head with its merge base and summarizes new broken relative Markdown links and source files without matching test names. Its scan job has read-only repository access. The comment job alone can write PR comments. A clean scan updates an existing summary to show the findings are resolved and skips creating a comment.

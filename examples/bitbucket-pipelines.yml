@@ -1,0 +1,23 @@
+# Copy this example to bitbucket-pipelines.yml in the root of your project.
+# Node's full Debian image includes Git; no npm install or token is needed.
+image: node:22-bookworm
+
+pipelines:
+  default:
+    - step:
+        name: RepoRelief audit
+        script:
+          - |
+            set -eu
+            # Keep the tool and temporary report outside the scanned checkout.
+            work=$(mktemp -d /tmp/reporelief.XXXXXX)
+            trap 'rm -rf "$work"' EXIT
+            # Replace this pinned SHA with a reviewed RepoRelief revision when updating.
+            git -C "$work" init -q
+            git -C "$work" fetch -q --depth 1 https://github.com/brunnojob/reporelief.git bc4a7669900ee6d694fd943200366aa89df014af
+            git -C "$work" checkout -q --detach FETCH_HEAD
+            # The audit itself is offline, dependency-free and advisory.
+            node "$work/bin/reporelief.js" . > "$work/maintenance-plan.md"
+            mv "$work/maintenance-plan.md" maintenance-plan.md
+        artifacts:
+          - maintenance-plan.md
