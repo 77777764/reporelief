@@ -1,5 +1,5 @@
 import { configName, parseConfig } from './config.js';
-import { missingMarkdownLinks } from './markdown-links.js';
+import { missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
 
 const sourcePattern =
   /\.(?:[cm]?[jt]sx?|py|go|rs|java|cs|cpp|c|h|rb|php|swift|kt)$/i;
@@ -116,14 +116,16 @@ export function analyze(
   const linkReviews = [];
   const known = new Set(inventory);
   const changedSet = new Set(changed.map(normalizePath).filter(path => !config.ignored(path)));
-  for (const link of missingMarkdownLinks(entries, inventory, { anchors: true })) {
+  const links = [];
+  for (const link of missingMarkdownLinks(entries, inventory, { anchors: true, onLink: link => links.push(link) })) {
     if (link.anchor) {
       add(
         `docs.anchor:${link.source}:${link.line}:${link.target}#${link.anchor}`,
         'medium',
         'Repair a broken Markdown heading link',
         [`${link.source}:${link.line}: ${link.destination} -> ${link.target}#${link.anchor}`],
-        'Point the link at a current heading or restore the old one. Anchors are matched against GitHub-style heading slugs and HTML ids.'
+        'Point the link at a current heading or restore the old one. Anchors are matched against GitHub-style heading slugs and HTML ids.',
+        [{ path: link.source, line: link.line }]
       );
       continue;
     }
@@ -144,6 +146,18 @@ export function analyze(
         ? `Git rename suggestion: ${suggestion} (repository path). Verify before updating the link.`
         : 'Restore the target or update the link relative to the source file directory. Only local path existence is checked.',
       [{ path: link.source, line: link.line }]
+    );
+  }
+
+  const orphans = orphanedDocs(entries, links);
+  if (orphans.length) {
+    add(
+      'docs.orphan',
+      'low',
+      'Review docs that no other page links to',
+      orphans,
+      'Link each page from the README or a related page, or remove it if it is outdated. Navigation files of documentation sites are not read.',
+      orphans.map(path => ({ path }))
     );
   }
 

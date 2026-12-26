@@ -99,7 +99,7 @@ function headingAnchor(destination) {
 }
 
 // With anchors, also returns links whose #fragment is missing from the supplied text of their target.
-export function missingMarkdownLinks(entries, availablePaths, { positions = false, anchors = false } = {}) {
+export function missingMarkdownLinks(entries, availablePaths, { positions = false, anchors = false, onLink } = {}) {
   const known = new Set(availablePaths.map(normalize));
 
   const exists = path =>
@@ -144,6 +144,7 @@ export function missingMarkdownLinks(entries, availablePaths, { positions = fals
     }
 
     const check = ({ destination, at }, line) => {
+      onLink?.({ source, destination });
       if (/^(?:[a-z][a-z\d+.-]*:|\/|\?)/i.test(destination)) return;
 
       const local = destination.split(/[?#]/)[0];
@@ -193,4 +194,40 @@ export function missingMarkdownLinks(entries, availablePaths, { positions = fals
   }
 
   return missing;
+}
+
+const markdownFile = /\.(?:md|markdown)$/i;
+const docsFile = /(?:^|\/)docs?\//i;
+const standalonePage = /(?:^|\/)(?:readme|index|summary|changelog|license|security|contributing|code_of_conduct)\.(?:md|markdown)$/i;
+
+// Markdown files in docs/ that no other scanned Markdown page points to. links are
+// the { source, destination } pairs reported by missingMarkdownLinks.
+export function orphanedDocs(entries, links) {
+  const pages = entries.filter(([path]) => markdownFile.test(path));
+  const candidates = pages.map(([path]) => path)
+    .filter(path => docsFile.test(path) && !standalonePage.test(path));
+  if (!candidates.length) return [];
+
+  const html = pages.flatMap(([source, text]) => visibleMarkdown(text).flatMap(line =>
+    [...line.matchAll(/<a\s[^>]*?\bhref\s*=\s*["']([^"']+)["']/gi)].map(match => ({ source, destination: match[1] }))));
+  const linkedBy = new Map();
+
+  for (const { source, destination } of [...links, ...html]) {
+    const pathPart = destination.split(/[?#]/)[0];
+    if (!pathPart || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(pathPart)) continue;
+    let path;
+    try { path = decodeURIComponent(pathPart).replace(/\\([\\()[\] ])/g, '$1'); } catch { continue; }
+
+    const target = path.startsWith('/')
+      ? normalize(path)
+      : normalize(`${source.split('/').slice(0, -1).join('/')}/${path}`);
+    if (!linkedBy.has(target)) linkedBy.set(target, new Set());
+    linkedBy.get(target).add(source);
+  }
+
+  // A link to a folder leads to the files GitHub lists there, and site generators
+  // accept links without the .md extension.
+  return candidates.filter(path => ![
+    path, path.replace(markdownFile, ''), path.split('/').slice(0, -1).join('/')
+  ].some(target => [...linkedBy.get(target) ?? []].some(source => source !== path)));
 }
