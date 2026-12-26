@@ -191,6 +191,16 @@ export function analyze(
     );
   }
 
+  // Community files are readiness suggestions, not a review of their contents.
+  for (const [id, name, action] of [
+    ['community.contributing', 'CONTRIBUTING.md', 'Document contribution steps and the project checks.'],
+    ['community.security', 'SECURITY.md', 'Document how to report security vulnerabilities privately.'],
+    ['community.code-of-conduct', 'CODE_OF_CONDUCT.md', 'Document community behavior expectations and reporting channels.']
+  ]) {
+    if (config.ignored(name) || paths.includes(name) || paths.includes('.github/' + name)) continue;
+    add(id, 'low', 'Review missing community documentation', [name + ' (root or .github/)'], action);
+  }
+
   const unmatched = sources
     .filter(([path]) => !testsFor(path).length)
     .map(([path]) => path);

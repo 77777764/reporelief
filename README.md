@@ -68,6 +68,8 @@ filename and directory heuristics. RepoRelief never measures coverage.
 
 For supplied valid `package.json` files, the audit flags missing or blank `scripts.test` and the default npm init test placeholder. Missing lint/build scripts are low-priority suggestions; not every project needs them. Scripts are never executed or validated, and unreadable or invalid manifests are not assessed. Configure the rule families `ci.npm-test`, `ci.npm-lint` and `ci.npm-build` to suit your repository.
 
+The audit suggests missing `CONTRIBUTING.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md` when neither the root nor `.github/` contains the supplied text file. These are low-priority readiness hints; the file contents are not validated. Ignoring the canonical root filename suppresses its check; an ignored alternative under `.github/` does not count as present. Use `community.contributing`, `community.security` and `community.code-of-conduct` to configure severity individually.
+
 With `--fail-on high|medium|low`, exit status 2 means at least one finding
 met or exceeded the threshold. A successful scan otherwise exits 0.
 Invalid arguments and scan errors exit 1.

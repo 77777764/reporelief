@@ -1,5 +1,8 @@
 // In-memory example only. These files are displayed as text and are never executed.
 const initialFiles = {
+  'CONTRIBUTING.md': '# Contributions\nRun node --test before submitting changes.\n',
+  'SECURITY.md': '# Security\nFor this fictional sample, report vulnerabilities privately to a maintainer.\n',
+  'CODE_OF_CONDUCT.md': '# Code of conduct\nTreat other contributors respectfully; report concerns to a maintainer.\n',
   'README.md': '# Orbit API\n\nA fictional service for this interactive audit.\n\n## Usage\nnode src/session.js\n\n[Local guide](docs/setup.md)\n',
   'src/billing.js': 'export function charge(amount) {\n  // TODO handle declined payments\n  return amount;\n}\n',
   'src/session.js': 'export const expires = 3600;\n',
