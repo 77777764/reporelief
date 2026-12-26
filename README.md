@@ -50,7 +50,7 @@ Fix it by restoring `docs/setup.md` or updating the link from the guide's direct
 node bin/reporelief.js examples/neglected-repo
 ```
 
-Relative inline links, images and defined reference links are checked against the local path inventory. Query strings and fragments are stripped for path lookup; URL-encoded filenames are decoded. Directories count as existing targets. External URLs, root-relative paths, anchors, HTML links and fenced/inline code examples are not validated. This is a bounded Markdown heuristic, not a full CommonMark parser. Excluded files and directories can appear missing; no instruction correctness is inferred.
+Relative inline links, images and defined reference links are checked against the local path inventory. Query strings and fragments are stripped for path lookup; URL-encoded filenames are decoded. Directories count as existing targets. `#anchor` links, in the same file or in another scanned Markdown file, are compared with GitHub-style heading slugs, HTML `id`/`name` values and `{#custom-id}` suffixes, ignoring case. External URLs, root-relative paths, HTML links and fenced/inline code examples are not validated. This is a bounded Markdown heuristic, not a full CommonMark parser. Excluded files and directories can appear missing; no instruction correctness is inferred.
 
 ## Quick start
 
@@ -126,7 +126,7 @@ Run `node bin/reporelief.js /path/to/project --init` to write a starter `.repore
 
 - **Ignore:** Match paths from the scan root with `/` separators. `*` and `?` stay within one segment; a whole `**` segment spans zero or more directories. Ignoring a directory excludes its descendants. Ignored files, links to ignored targets and ignored changes are omitted. Built-in scan limits and exclusions still apply.
 - **Test mappings:** Keep the default filename heuristics and add explicit pairs for source and test files. Both templates use `{path}` once and may use `{package}` once. In the example, `packages/shop/src/auth/user.ts` maps to `packages/shop/checks/auth/user.case.ts`, not another package’s test. A name match is not measured coverage.
-- **Severity:** Set a rule family to `high`, `medium`, `low` or `off`. For example, `docs.link` covers all missing Markdown targets. The [bundled schema](reporelief.schema.json) lists the supported rule names and offers editor completion. RepoRelief never fetches it during a scan.
+- **Severity:** Set a rule family to `high`, `medium`, `low` or `off`. For example, `docs.link` covers all missing Markdown targets and `docs.anchor` covers links to missing headings. The [bundled schema](reporelief.schema.json) lists the supported rule names and offers editor completion. RepoRelief never fetches it during a scan.
 
 <details>
 <summary><strong>Explore an example finding</strong></summary>

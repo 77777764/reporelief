@@ -96,7 +96,17 @@ export function analyze(
   const linkReviews = [];
   const known = new Set(inventory);
   const changedSet = new Set(changed.map(normalizePath).filter(path => !config.ignored(path)));
-  for (const link of missingMarkdownLinks(entries, inventory)) {
+  for (const link of missingMarkdownLinks(entries, inventory, { anchors: true })) {
+    if (link.anchor) {
+      add(
+        `docs.anchor:${link.source}:${link.line}:${link.target}#${link.anchor}`,
+        'medium',
+        'Repair a broken Markdown heading link',
+        [`${link.source}:${link.line}: ${link.destination} -> ${link.target}#${link.anchor}`],
+        'Point the link at a current heading or restore the old one. Anchors are matched against GitHub-style heading slugs and HTML ids.'
+      );
+      continue;
+    }
     if (config.ignored(link.target) || config.severity['docs.link'] === 'off') continue;
     const candidate = renames.get(link.target);
     const suggestion = known.has(candidate) ? candidate : undefined;
@@ -281,7 +291,7 @@ export function analyze(
       'Static heuristics only; no code execution, semantic call graph or measured test coverage.',
       'Only supplied text files are analyzed. Review recommendations before applying changes.',
       'Test matching uses filenames and conventional directory layouts. Shared integration tests, custom layouts and multiple source files with the same module key may require manual review.',
-      'Markdown links: bounded inline/reference syntax only; no external URL, anchor, HTML link or instruction validation. Missing targets may be excluded from the supplied inventory.'
+      'Markdown links: bounded inline/reference syntax only; anchors are compared with GitHub-style heading slugs; no external URL, HTML link or instruction validation. Missing targets may be excluded from the supplied inventory.'
     ]
   };
 }

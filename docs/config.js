@@ -1,7 +1,7 @@
 export const configName = '.reporeliefrc.json';
 export const maxConfigBytes = 512000;
 
-const rules = ['docs.readme', 'docs.setup', 'docs.testing', 'docs.usage', 'docs.link', 'ci.missing', 'ci.npm-test', 'ci.npm-lint', 'ci.npm-build', 'license.missing', 'tests.mapping', 'size', 'debt'];
+const rules = ['docs.readme', 'docs.setup', 'docs.testing', 'docs.usage', 'docs.link', 'docs.anchor', 'ci.missing', 'ci.npm-test', 'ci.npm-lint', 'ci.npm-build', 'license.missing', 'tests.mapping', 'size', 'debt'];
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = message => { throw new Error(message); };
 const relative = value => typeof value === 'string' && value.length > 0 &&
