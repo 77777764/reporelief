@@ -79,6 +79,8 @@ const reportText = {
   'Document or define the project build command if applicable.': 'Documente ou defina o comando de build do projeto, se aplicável.',
   'Clarify reuse permissions': 'Definir as permissões de reutilização', 'No root license file found': 'Nenhum arquivo de licença encontrado na raiz',
   'Choose and add a license appropriate to the project.': 'Escolha e adicione uma licença adequada ao projeto.',
+  'Review docs that no other page links to': 'Revisar documentos sem links em outras páginas',
+  'Link each page from the README or a related page, or remove it if it is outdated. Navigation files of documentation sites are not read.': 'Adicione um link para cada página no README ou em uma página relacionada, ou remova-a se estiver desatualizada. Arquivos de navegação de sites de documentação não são lidos.',
   'Review missing community documentation': 'Revisar a documentação comunitária ausente',
   'CONTRIBUTING.md (root or .github/)': 'CONTRIBUTING.md (raiz ou .github/)',
   'SECURITY.md (root or .github/)': 'SECURITY.md (raiz ou .github/)',

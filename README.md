@@ -28,6 +28,7 @@ RepoRelief turns visible repository signals into a prioritized queue with file-l
 | --- | --- |
 | “I'll write the docs later” | Finds missing setup, usage and testing sections |
 | “Where does this documentation link go?” | Resolves relative Markdown links and reports missing targets with source lines |
+| “Does anyone still read this page?” | Lists Markdown files in `docs/` that no other page links to |
 | “Where should I add tests?” | Flags modules without matching test filenames |
 | “I'm afraid to touch this file” | Highlights large modules and suggests characterization tests |
 | “What do I review?” | Builds a change checklist and lists matching tests from a Git diff |
@@ -51,6 +52,8 @@ node bin/reporelief.js examples/neglected-repo
 ```
 
 Relative inline links, images and defined reference links are checked against the local path inventory. Query strings and fragments are stripped for path lookup; URL-encoded filenames are decoded. Directories count as existing targets. External URLs, root-relative paths, anchors, HTML links and fenced/inline code examples are not validated. This is a bounded Markdown heuristic, not a full CommonMark parser. Excluded files and directories can appear missing; no instruction correctness is inferred.
+
+Markdown files in a `docs/` or `doc/` folder are listed as a low-priority finding (`docs.orphan`) when no other scanned Markdown page links to them. Root-relative links, HTML links, `github.com` file links, links without the `.md` extension and links to the file's folder all count. README, index and summary pages, changelogs, licenses and community files are left out. Navigation files such as `mkdocs.yml` are not read, so turn the rule off if your site lists its pages there.
 
 ## Quick start
 
