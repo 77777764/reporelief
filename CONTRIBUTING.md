@@ -17,7 +17,7 @@ When changing Markdown link validation:
 - Keep `src/markdown-links.js` and `docs/markdown-links.js` identical.
 - Add tests for relative paths and source line numbers.
 - Check existing image files without treating binary content as source text.
-- Do not claim that external URLs, anchors or setup instructions are valid.
+- Do not claim that external URLs or setup instructions are valid. Anchors are only compared with GitHub-style heading slugs.
 
 Run the example fixture:
 

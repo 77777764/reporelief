@@ -56,6 +56,8 @@ export function t(locale, key, variables = {}) {
 }
 const reportText = {
   'Repair a missing local Markdown target': 'Corrigir um destino Markdown local ausente',
+  'Repair a broken Markdown heading link': 'Corrigir um link quebrado para um título Markdown',
+  'Point the link at a current heading or restore the old one. Anchors are matched against GitHub-style heading slugs and HTML ids.': 'Aponte o link para um título atual ou restaure o antigo. As âncoras são comparadas com slugs de títulos no estilo do GitHub e ids HTML.',
   'Restore the target or update the link relative to the source file directory. Only local path existence is checked.': 'Restaure o destino ou atualize o link em relação ao diretório do arquivo de origem. Apenas a existência do caminho local é verificada.',
   'Add a project entry point': 'Adicionar uma apresentação do projeto',
   'No root README found': 'Nenhum README encontrado na raiz',
@@ -99,7 +101,7 @@ const reportText = {
   'Static heuristics only; no code execution, semantic call graph or measured test coverage.': 'Somente heurísticas estáticas; sem execução de código, grafo semântico de chamadas ou medição de cobertura de testes.',
   'Only supplied text files are analyzed. Review recommendations before applying changes.': 'Somente os arquivos de texto fornecidos são analisados. Revise as recomendações antes de aplicar alterações.',
   'Test matching uses filenames and conventional directory layouts. Shared integration tests, custom layouts and multiple source files with the same module key may require manual review.': 'A correspondência de testes usa nomes de arquivos e diretórios convencionais. Testes de integração compartilhados, estruturas personalizadas e arquivos de código com a mesma chave de módulo podem exigir revisão manual.',
-  'Markdown links: bounded inline/reference syntax only; no external URL, anchor, HTML link or instruction validation. Missing targets may be excluded from the supplied inventory.': 'Links Markdown: somente sintaxe limitada de links diretos e por referência; sem validação de URLs externas, âncoras, links HTML ou instruções. Destinos ausentes podem ter sido excluídos do inventário fornecido.'
+  'Markdown links: bounded inline/reference syntax only; anchors are compared with GitHub-style heading slugs; no external URL, HTML link or instruction validation. Missing targets may be excluded from the supplied inventory.': 'Links Markdown: somente sintaxe limitada de links diretos e por referência; âncoras são comparadas com slugs de títulos no estilo do GitHub; sem validação de URLs externas, links HTML ou instruções. Destinos ausentes podem ter sido excluídos do inventário fornecido.'
 };
 export function translateReportText(value, locale) {
   if (locale !== 'pt-BR') return value;

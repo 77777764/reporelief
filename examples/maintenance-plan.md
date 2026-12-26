@@ -50,5 +50,5 @@ Related tests (filename and directory heuristic):
 - Static heuristics only; no code execution, semantic call graph or measured test coverage.
 - Only supplied text files are analyzed. Review recommendations before applying changes.
 - Test matching uses filenames and conventional directory layouts. Shared integration tests, custom layouts and multiple source files with the same module key may require manual review.
-- Markdown links: bounded inline/reference syntax only; no external URL, anchor, HTML link or instruction validation. Missing targets may be excluded from the supplied inventory.
+- Markdown links: bounded inline/reference syntax only; anchors are compared with GitHub-style heading slugs; no external URL, HTML link or instruction validation. Missing targets may be excluded from the supplied inventory.
 
