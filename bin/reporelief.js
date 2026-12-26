@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { lstat, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { configName, maxConfigBytes, parseConfig } from '../src/config.js';
@@ -40,10 +40,10 @@ const { values, positionals } = parsed;
 if (values.help) {
   console.log(`Usage: reporelief [directory] [--format table|json|markdown] [--changed BASE]
                    [--fail-on high|medium|low] [--json] [--config PATH] [--output FILE]
-       reporelief [directory] --init-checklist [--config PATH]
+       reporelief [directory] --init-checklist [--config PATH] [--output FILE]
        reporelief [directory] --init [--force] [--config PATH]
        reporelief [directory] --fix-links [--dry-run | --write] [--config PATH]
---output FILE writes the report to FILE instead of stdout, creating parent directories.
+--output FILE saves the report to a new UTF-8 file and creates parent directories.
 --config PATH overrides the default .reporeliefrc.json in the scanned directory.
 Default output is Markdown. --json aliases --format json.
 --fail-on exits 2 for findings at or above the threshold.
@@ -55,7 +55,7 @@ Test matching is a filename heuristic. Coverage is never measured.`);
 }
 const checklist = values['init-checklist'];
 if (values.init) {
-  for (const key of ['json', 'changed', 'format', 'fail-on', 'init-checklist', 'fix-links', 'dry-run', 'write']) {
+  for (const key of ['json', 'changed', 'format', 'fail-on', 'init-checklist', 'fix-links', 'dry-run', 'write', 'output']) {
     if (key in values) usageError('--' + key + ' and --init cannot be used together.');
   }
 } else if (values.force) usageError('--force requires --init.');
@@ -92,12 +92,25 @@ const directory = positionals[0] ?? '.';
 let root, config;
 
 async function initConfig() {
-  const path = values.config === undefined ? join(resolve(directory), configName) : resolve(values.config);
+  const path = values.config === undefined ? join(root, configName) : resolve(values.config);
   const starter = { $schema: 'https://raw.githubusercontent.com/brunnojob/reporelief/main/reporelief.schema.json', ignore: [], testPatterns: [], severity: {} };
+  const text = JSON.stringify(starter, null, 2) + '\n';
   try {
-    await writeFile(path, JSON.stringify(starter, null, 2) + '\n', { flag: values.force ? 'w' : 'wx' });
+    await writeFile(path, text, { flag: 'wx' });
   } catch (error) {
-    throw new Error(error.code === 'EEXIST' ? `${path} already exists. Use --force to overwrite it.` : `${path}: ${error.message}`);
+    if (error.code !== 'EEXIST') throw error;
+    if (!values.force) throw new Error(`${path} already exists. Use --force to replace the config.`);
+
+    const info = await lstat(path);
+    if (!info.isFile()) throw new Error(`${path} is not a regular file.`);
+    const tempDir = await mkdtemp(join(dirname(path), '.reporelief-init-'));
+    try {
+      const temp = join(tempDir, configName);
+      await writeFile(temp, text, { flag: 'wx', mode: info.mode & 0o777 });
+      await rename(temp, path);
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
   }
   console.error('Wrote %s.', path);
 }
@@ -227,14 +240,17 @@ function toTable(report) {
   return lines.join('\n');
 }
 
-if (values.init) {
-  try { await initConfig(); } catch (error) { console.error('RepoRelief: %s', error.message); process.exitCode = 1; }
-} else try {
+try {
   root = await realpath(resolve(directory));
-  config = await loadConfig(values.config === undefined ? join(root, configName) : resolve(values.config), values.config !== undefined);
-  await walk();
-  if (fixLinks) await repairLinks();
-  else await report();
+  if (values.init) {
+    if (!(await lstat(root)).isDirectory()) throw new Error(`${root} is not a directory.`);
+    await initConfig();
+  } else {
+    config = await loadConfig(values.config === undefined ? join(root, configName) : resolve(values.config), values.config !== undefined);
+    await walk();
+    if (fixLinks) await repairLinks();
+    else await report();
+  }
 } catch (error) { console.error('RepoRelief: %s', error.message); process.exitCode = 1; }
 
 async function report() {
@@ -246,7 +262,12 @@ async function report() {
   else {
     const target = resolve(values.output);
     await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, text);
+    try {
+      await writeFile(target, text, { encoding: 'utf8', flag: 'wx' });
+    } catch (error) {
+      if (error.code === 'EEXIST') throw new Error(`${target} already exists. Choose a new report path.`);
+      throw error;
+    }
     console.error('Report written to %s', values.output);
   }
   if (threshold && report.findings.some(f => priorities.indexOf(f.priority) <= priorities.indexOf(threshold))) {

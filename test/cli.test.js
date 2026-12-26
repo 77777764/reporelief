@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { link, mkdtemp, mkdir, writeFile, readFile, rm, symlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -90,23 +90,55 @@ test('missing scan directory reports a CLI error without a Node stack trace', as
   assert.equal(result.stdout, '');
   assert.match(result.stderr.trim(), /^RepoRelief: ENOENT: .*missing.*$/);
 });
-test('--output saves the report to a new nested file and keeps stdout empty', async () => {
+
+test('--output saves identical UTF-8 reports to new nested files without using stdout', async () => {
   const root = await mkdtemp(join(tmpdir(), 'reporelief-'));
   const out = await mkdtemp(join(tmpdir(), 'reporelief-out-'));
   try {
-    await writeFile(join(root, 'README.md'), '[broken](absent.md)');
-    const target = join(out, 'nested', 'report.json');
-    const result = spawnSync(process.execPath,
-      [fileURLToPath(cli), root, '--format', 'json', '--output', target], { encoding: 'utf8' });
+    await writeFile(join(root, 'README.md'), '[instruções](instalação.md)');
+    const formats = [
+      ['markdown', []], ['json', ['--json']], ['table', ['--format', 'table']], ['checklist', ['--init-checklist']]
+    ];
+    for (const [name, flags] of formats) {
+      const target = join(out, 'nested folder', name);
+      const result = spawnSync(process.execPath,
+        [fileURLToPath(cli), root, ...flags, '--output', target], { encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /Report written to /);
+      assert.deepEqual(await readFile(target), Buffer.from(run(root, ...flags), 'utf8'));
+    }
 
-    assert.equal(result.status, 0);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Report written to /);
-    assert.equal(await readFile(target, 'utf8'), run(root, '--format', 'json'));
+    const target = join(out, 'threshold.json');
+    const threshold = spawnSync(process.execPath,
+      [fileURLToPath(cli), root, '--json', '--fail-on', 'high', '--output', target], { encoding: 'utf8' });
+    assert.equal(threshold.status, 2, threshold.stderr);
+    assert.equal(threshold.stdout, '');
+    assert.deepEqual(JSON.parse(await readFile(target, 'utf8')), JSON.parse(run(root, '--json')));
   } finally {
     await rm(root, { recursive: true, force: true });
     await rm(out, { recursive: true, force: true });
   }
+});
+
+test('--output refuses to overwrite an existing file and rejects write modes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-'));
+  try {
+    const target = join(root, 'README.md');
+    await writeFile(target, '# Existing work');
+    const runOutput = (...flags) => spawnSync(process.execPath,
+      [fileURLToPath(cli), root, '--output', target, ...flags], { encoding: 'utf8' });
+    const result = runOutput();
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /already exists/);
+    for (const mode of ['--init', '--fix-links']) {
+      const incompatible = runOutput(mode);
+      assert.equal(incompatible.status, 1);
+      assert.match(incompatible.stderr, /cannot be used together/);
+    }
+    assert.equal(await readFile(target, 'utf8'), '# Existing work');
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test('--init writes a valid starter config and refuses to overwrite without --force', async () => {
@@ -124,5 +156,32 @@ test('--init writes a valid starter config and refuses to overwrite without --fo
     run(root, '--init', '--force');
     assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), starter);
     assert.equal(JSON.parse(run(root, '--json')).summary.files, 1);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('--init --force replaces a regular config without modifying hard-linked files', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-'));
+  try {
+    const original = join(root, 'original.json');
+    const target = join(root, 'custom config.json');
+    await writeFile(original, '{"ignore":["fixtures"]}');
+    await link(original, target);
+    run(root, '--init', '--force', '--config', target);
+    assert.equal(await readFile(original, 'utf8'), '{"ignore":["fixtures"]}');
+    assert.deepEqual(JSON.parse(await readFile(target, 'utf8')).ignore, []);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('--init --force refuses a symbolic-link config destination', { skip: process.platform === 'win32' }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-'));
+  try {
+    const original = join(root, 'original.json');
+    const target = join(root, '.reporeliefrc.json');
+    await writeFile(original, '{"ignore":["fixtures"]}');
+    await symlink(original, target, 'file');
+    const result = spawnSync(process.execPath, [fileURLToPath(cli), root, '--init', '--force'], { encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /not a regular file/);
+    assert.equal(await readFile(original, 'utf8'), '{"ignore":["fixtures"]}');
   } finally { await rm(root, { recursive: true, force: true }); }
 });
