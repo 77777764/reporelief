@@ -37,6 +37,9 @@
         "ci.npm-lint": { "$ref": "#/$defs/level" },
         "ci.npm-build": { "$ref": "#/$defs/level" },
         "license.missing": { "$ref": "#/$defs/level" },
+        "community.contributing": { "$ref": "#/$defs/level" },
+        "community.security": { "$ref": "#/$defs/level" },
+        "community.code-of-conduct": { "$ref": "#/$defs/level" },
         "tests.mapping": { "$ref": "#/$defs/level" },
         "size": { "$ref": "#/$defs/level" },
         "debt": { "$ref": "#/$defs/level" }
