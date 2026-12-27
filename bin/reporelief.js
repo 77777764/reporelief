@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { configName, maxConfigBytes, parseConfig } from '../src/config.js';
 import { analyze, toMarkdown } from '../src/analyze.js';
 import { toSarif } from '../src/sarif.js';
+import { healthScore, scoreSummary } from '../src/score.js';
 import { suggestLinkFixes, unifiedDiff, writeLinkFix } from '../src/fix-links.js';
 import { parseArgs } from 'node:util';
 
@@ -25,6 +26,8 @@ try {
       'diff-only': { type: 'boolean' },
       format: { type: 'string' },
       'fail-on': { type: 'string' },
+      score: { type: 'boolean' },
+      'min-score': { type: 'string' },
       'init-checklist': { type: 'boolean' },
       init: { type: 'boolean' },
       force: { type: 'boolean' },
@@ -41,7 +44,8 @@ try {
 const { values, positionals } = parsed;
 if (values.help) {
   console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif] [--changed BASE] [--diff-only]
-                   [--fail-on high|medium|low] [--json] [--config PATH] [--output FILE]
+                   [--fail-on high|medium|low] [--score] [--min-score 0-100]
+                   [--json] [--config PATH] [--output FILE]
        reporelief [directory] --init-checklist [--config PATH] [--output FILE]
        reporelief [directory] --init [--force] [--config PATH]
        reporelief [directory] --fix-links [--dry-run | --write] [--config PATH]
@@ -49,6 +53,8 @@ if (values.help) {
 --config PATH overrides the default .reporeliefrc.json in the scanned directory.
 Default output is Markdown. --json aliases --format json.
 --fail-on exits 2 for findings at or above the threshold.
+--score adds a 0-100 health score with a grade from A to F to the report.
+--min-score exits 2 when the health score is lower.
 --init-checklist prints Markdown tasks grouped by priority.
 --init writes a starter config and refuses to replace one unless --force is given.
 --fix-links previews a unified diff. Add --write to apply the suggested edits.
@@ -57,13 +63,13 @@ Test matching is a filename heuristic. Coverage is never measured.`);
 }
 const checklist = values['init-checklist'];
 if (values.init) {
-  for (const key of ['json', 'changed', 'format', 'fail-on', 'init-checklist', 'fix-links', 'dry-run', 'write', 'output']) {
+  for (const key of ['json', 'changed', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'fix-links', 'dry-run', 'write', 'output']) {
     if (key in values) usageError('--' + key + ' and --init cannot be used together.');
   }
 } else if (values.force) usageError('--force requires --init.');
 const fixLinks = values['fix-links'];
 if (fixLinks) {
-  for (const key of ['json', 'changed', 'format', 'fail-on', 'init-checklist', 'output']) {
+  for (const key of ['json', 'changed', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'output']) {
     if (key in values) usageError('--' + key + ' and --fix-links cannot be used together.');
   }
   if (values.write && values['dry-run']) usageError('--dry-run and --write cannot be used together.');
@@ -73,13 +79,16 @@ if (fixLinks) {
 const threshold = values['fail-on'];
 const format = values.format ?? (values.json ? 'json' : 'markdown');
 if (checklist) {
-  for (const key of ['json', 'changed', 'format', 'fail-on']) {
+  for (const key of ['json', 'changed', 'format', 'fail-on', 'score', 'min-score']) {
     if (key in values) usageError(`--${key} and --init-checklist cannot be used together.`);
   }
 }
 if (values.json && format !== 'json') usageError('Conflicting output formats');
 if (!['json', 'markdown', 'table', 'sarif'].includes(format)) usageError('Invalid --format');
 if (threshold !== undefined && !priorities.includes(threshold)) usageError('Invalid --fail-on');
+const minScore = values['min-score'];
+if (minScore !== undefined && !/^(?:100|[1-9]?\d)$/.test(minScore)) usageError('--min-score requires a whole number from 0 to 100');
+if (values.score && format === 'sarif') usageError('--score cannot be added to a SARIF report. Use --min-score to check it.');
 if (positionals.length > 1) usageError('Expected one directory');
 if (values.changed !== undefined && (!values.changed || values.changed.startsWith('-'))) {
   usageError('--changed requires a git revision');
@@ -253,7 +262,7 @@ function readChanges(base) {
 }
 
 function toTable(report) {
-  const lines = ['Priority  Finding | Evidence | Action'];
+  const lines = [...(report.score ? [scoreSummary(report.score)] : []), 'Priority  Finding | Evidence | Action'];
   for (const priority of priorities) {
     for (const item of report.findings.filter(f => f.priority === priority)) {
       lines.push([priority.padEnd(8) + '  ' + item.title, item.evidence.join(', '), item.action]
@@ -278,6 +287,11 @@ try {
   }
 } catch (error) { console.error('RepoRelief: %s', error.message); process.exitCode = 1; }
 
+// Place the score below the title of the Markdown plan.
+function withScore(markdown, score) {
+  return score ? markdown.replace('\n\n', () => `\n\n${scoreSummary(score)}\n\n`) : markdown;
+}
+
 async function report() {
   const { changed, renames } = readChanges(values.changed);
   let scannedFiles = files;
@@ -291,9 +305,11 @@ async function report() {
     }
   }
   const report = analyze(scannedFiles, changed, availablePaths, renames, config, { includeLocations: format === 'sarif' });
+  const score = healthScore(report.findings);
+  if (values.score) report.score = score;
   const text = checklist ? toChecklist(report) :
     (format === 'json' ? JSON.stringify(report, null, 2) : format === 'sarif' ? JSON.stringify(toSarif(report), null, 2) :
-      format === 'table' ? toTable(report) : toMarkdown(report)) + '\n';
+      format === 'table' ? toTable(report) : withScore(toMarkdown(report), report.score)) + '\n';
   if (values.output === undefined) process.stdout.write(text);
   else {
     const target = resolve(values.output);
@@ -307,6 +323,10 @@ async function report() {
     console.error('Report written to %s', values.output);
   }
   if (threshold && report.findings.some(f => priorities.indexOf(f.priority) <= priorities.indexOf(threshold))) {
+    process.exitCode = 2;
+  }
+  if (minScore !== undefined && score.value < Number(minScore)) {
+    console.error('Health score %d/100 (%s) is below the minimum of %s.', score.value, score.grade, minScore);
     process.exitCode = 2;
   }
 }
