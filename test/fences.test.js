@@ -77,3 +77,7 @@ test('findings can be configured, located, translated and reproduced in the brow
   assert.deepEqual(findings(files['README.md'], { severity: { 'docs.fence': 'high', 'docs.json': 'off' } })
     .map(f => f.priority), ['high']);
 });
+
+test('Unicode line separators in prose do not interrupt Markdown analysis', () => {
+  assert.deepEqual(evidence('ordinary\u2028prose\nnext\u2029paragraph'), []);
+});

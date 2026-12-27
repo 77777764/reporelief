@@ -58,14 +58,14 @@ function fencedBlocks(text) {
   let list = false;
 
   for (const [index, line] of text.split(/\r\n|\n|\r/).entries()) {
-    const [, container, indent, content] = line.match(/^((?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*)([ \t]*)(.*)$/);
+    const [, container, indent, content] = line.match(/^((?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*)([ \t]*)(.*)$/s);
     // Leaving a quote ends its code block.
     if (block?.quoted && !container.includes('>')) {
       block.closed = true;
       block = undefined;
     }
 
-    const [, marker, info] = content.match(/^(`{3,}|~{3,})(.*)$/) ?? [];
+    const [, marker, info] = content.match(/^(`{3,}|~{3,})(.*)$/s) ?? [];
     const opens = marker && !(marker[0] === '`' && info.includes('`')) &&
       (list || container || !/^(?: {4}|\t)/.test(indent));
 
