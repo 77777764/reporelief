@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile, execFileSync } from 'node:child_process';
@@ -156,6 +156,7 @@ const ignored = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', 'cov
 const files = {};
 const availablePaths = [];
 const directories = new Set();
+const sizes = new Map();
 let bytes = 0;
 
 function codeSpan(value) {
@@ -196,9 +197,9 @@ async function walk(relative = '', scope = null) {
       await walk(path, scope);
     }
     else if (entry.isFile() && (scope === null || scope.has(path))) {
-      if (/\.(png|jpg|gif|zip|pdf|lock|woff2?)$/i.test(entry.name)) continue;
-      const { stat } = await import('node:fs/promises');
-      if ((await stat(join(root, path))).size > 512000) continue;
+      const { size } = await stat(join(root, path));
+      if (size > config.maxFileBytes) sizes.set(path, size);
+      if (/\.(png|jpg|gif|zip|pdf|lock|woff2?)$/i.test(entry.name) || size > 512000) continue;
       const buffer = await readFile(join(root, path));
       if (buffer.includes(0)) continue;
       bytes += buffer.length;
@@ -273,6 +274,26 @@ async function watchAudits() {
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   await finished;
+}
+
+// Leave out large files that Git ignores or already stores with Git LFS.
+function skipManagedFiles() {
+  if (!sizes.size) return;
+  const git = (...args) => {
+    try {
+      return execFileSync('git', ['-c', 'core.fsmonitor=false', ...args, '-z', '--stdin'], {
+        cwd: root, encoding: 'utf8', input: [...sizes.keys()].map(path => './' + path + '\0').join(''),
+        maxBuffer: 10000000, stdio: ['pipe', 'pipe', 'ignore']
+      }).split('\0');
+    } catch {
+      return []; // Nothing matched, or this is not a Git repository.
+    }
+  };
+  for (const path of git('check-ignore')) sizes.delete(path.slice(2));
+  const attributes = git('check-attr', 'filter');
+  for (let i = 0; i + 2 < attributes.length; i += 3) {
+    if (attributes[i + 2] === 'lfs') sizes.delete(attributes[i].slice(2));
+  }
 }
 
 function readWorkingTreeChanges() {
@@ -372,9 +393,10 @@ function withScore(markdown, score) {
 
 async function report(scope) {
   const { changed, renames } = scope === null ? readChanges(values.changed) : { changed: [...scope], renames: new Map() };
+  skipManagedFiles();
   const report = analyze(files, changed, availablePaths, renames, config, {
     includeLocations: format === 'sarif' || format === 'html', currentYear: new Date().getFullYear(),
-    scoped: scope !== null
+    scoped: scope !== null, sizes
   });
   const score = healthScore(report.findings);
   if (values.score) report.score = score;

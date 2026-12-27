@@ -63,6 +63,16 @@ function indexTests(tests) {
   return index;
 }
 
+// Count the lines of a file that end in CRLF and in LF only.
+function countLineEndings(content) {
+  let crlf = 0, lf = 0;
+  for (let i = content.indexOf('\n'); i !== -1; i = content.indexOf('\n', i + 1)) {
+    if (content[i - 1] === '\r') crlf++;
+    else lf++;
+  }
+  return { crlf, lf };
+}
+
 export function analyze(
   files,
   changed = [],
@@ -70,7 +80,8 @@ export function analyze(
   renames = new Map(),
   config = parseConfig(files[configName]),
   // The copyright check needs the year from the caller, so equal input gives an equal report.
-  { includeLocations = false, currentYear, scoped = false } = {}
+  // Sizes maps paths to bytes, including files that are not read as text.
+  { includeLocations = false, currentYear, scoped = false, sizes = new Map() } = {}
 ) {
   const entries = Object.entries(files).map(([path, content]) => [
     normalizePath(path),
@@ -82,7 +93,7 @@ export function analyze(
   // may contain a literal backslash). A normalized collision is ambiguous.
   const artifactPaths = new Map();
   if (includeLocations) {
-    for (const original of Object.keys(files)) {
+    for (const original of new Set([...Object.keys(files), ...sizes.keys()])) {
       const normalized = normalizePath(original);
       if (config.ignored(normalized)) continue;
       const safe = original.split('/').every(part => part && part !== '.' && part !== '..');
@@ -322,6 +333,38 @@ export function analyze(
       'Check existing integration coverage first; add behavior tests for uncovered boundaries and failure paths. Filename and directory matching is a heuristic, not coverage.',
       unmatched.map(path => ({ path }))
     );
+  }
+
+  const large = [...sizes]
+    .map(([path, size]) => [normalizePath(path), size])
+    .filter(([path, size]) => size > config.maxFileBytes && !config.ignored(path))
+    .sort((a, b) => b[1] - a[1]);
+  if (large.length) {
+    add(
+      'files.large',
+      'low',
+      'Review unusually large files',
+      large.map(([path, size]) => `${path}: ${(size / 1000000).toFixed(1)} MB`),
+      'Check that each file belongs in the repository. Add generated files to .gitignore, or track large assets with Git LFS.',
+      large.map(([path]) => ({ path }))
+    );
+  }
+
+  // Either file is enough to keep line endings consistent.
+  if (!known.has('.gitattributes') && !known.has('.editorconfig')) {
+    const mixed = entries
+      .map(([path, content]) => ({ path, ...countLineEndings(content) }))
+      .filter(({ crlf, lf }) => crlf && lf);
+    if (mixed.length) {
+      add(
+        'files.line-endings',
+        'low',
+        'Set a line ending rule for files with mixed endings',
+        mixed.map(({ path, crlf, lf }) => `${path}: ${crlf} CRLF, ${lf} LF`),
+        'Add a root .gitattributes with "* text=auto" or an .editorconfig with end_of_line, then normalize these files.',
+        mixed.map(({ path }) => ({ path }))
+      );
+    }
   }
 
   for (const [path, content] of sources) {

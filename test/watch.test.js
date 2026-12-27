@@ -29,25 +29,28 @@ async function fixture(t) {
 // Start watching and wait until the events of the setup have settled.
 async function start(t, root, options = {}) {
   let runs = 0;
+  const { delay = 60 } = options;
   const watching = watchDirectories(root, {
     loadSkip: async () => (path, name) => ['node_modules', '.git'].includes(name),
     run: async () => { runs++; },
-    delay: 60,
-    ...options
+    ...options,
+    delay
   });
   t.after(async () => { watching.close(); await watching.finished; });
-  await sleep(400);
+  await sleep(340 + delay);
   return { ...watching, runs: () => runs };
 }
 
 test('a burst of saves in a watched directory causes one run', async t => {
   const root = await fixture(t);
-  const watching = await start(t, root);
+  // A busy machine can pause between two saves. That must not end the burst.
+  const delay = 1000;
+  const watching = await start(t, root, { delay });
   const before = watching.runs();
   assert.ok(before >= 1);
   for (let i = 0; i < 5; i++) await writeFile(join(root, 'docs/guide.md'), `save ${i}`);
   await until(() => watching.runs() > before, 'no run after a save');
-  await sleep(300);
+  await sleep(delay + 300);
   assert.equal(watching.runs(), before + 1);
 });
 

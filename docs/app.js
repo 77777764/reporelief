@@ -8,13 +8,14 @@ try { locale = localStorage.getItem('reporelief-language'); } catch {}
 if (!['en', 'pt-BR'].includes(locale)) locale = navigator.language.toLowerCase().startsWith('pt') ? 'pt-BR' : 'en';
 let demoState = createDemo();
 let mode = 'sample';
-const auditOptions = () => ({ currentYear: new Date().getFullYear() });
+const auditOptions = () => ({ currentYear: new Date().getFullYear(), sizes: localSizes });
 let report = analyze(demoState.files);
 const initialCount = report.summary.findings;
 let sourcePath = 'README.md';
 let localFiles;
 let localPaths;
 let localConfig;
+let localSizes;
 let busy = false;
 let copying = false;
 let requestId = 0;
@@ -155,6 +156,7 @@ $('folder').addEventListener('change', async event => {
   try {
     const files = {};
     const availablePaths = [];
+    const sizes = new Map();
     let total = 0;
     const relativePath = file => file.webkitRelativePath.split('/').slice(1).join('/');
     const configFile = selected.find(file => relativePath(file) === configName);
@@ -174,6 +176,7 @@ $('folder').addEventListener('change', async event => {
       if (currentRequest !== requestId) return;
       if (/(?:^|\/)(?:node_modules|\.git|dist|vendor|build|coverage|\.venv)(?:\/|$)|(?:^|\/)\.env(?:\.|$)/.test(path)) continue;
       availablePaths.push(path);
+      sizes.set(path, file.size);
       if (file.size > 512000) continue;
       total += file.size;
       if (total > 20000000) throw new Error('tooLarge');
@@ -185,6 +188,7 @@ $('folder').addEventListener('change', async event => {
     localFiles = files;
     localPaths = availablePaths;
     localConfig = config;
+    localSizes = sizes;
     report = analyze(files, [], availablePaths, undefined, config, auditOptions());
     mode = 'local';
     $('priority').value = 'all';
