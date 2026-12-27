@@ -62,7 +62,7 @@ Requires Node.js 22 or later. Only changed-file reviews need Git.
 After publication on npm, run `npx --yes reporelief` in a project directory.
 The first download requires network access. The audit itself runs offline.
 To try this checkout before publication, run `npm pack` here and then
-`npx --offline --yes --package=/absolute/path/reporelief-1.0.0.tgz reporelief`
+`npx --offline --yes --package=/absolute/path/reporelief-1.1.0.tgz reporelief`
 from the directory to scan.
 
 Use `--format table` for a priority summary, `--format json` (or `--json`) for
@@ -121,6 +121,40 @@ Use `--json` or `--changed` separately for the full report or a change review.
 `--output FILE` saves the report as UTF-8 and creates missing parent directories. Use a new path for each report. The CLI prints the destination to stderr.
 
 `--changed` uses `git diff BASE...HEAD`. It requires the base revision in the target repository and excludes uncommitted changes. A comparison against the current branch produces no changed files.
+
+## GitHub Action
+
+The reusable audit action generates a maintenance report from a checkout. It reads
+the same configuration as the CLI and scans without running project code. The
+report is available as the `report` step output. This workflow saves it as an artifact.
+
+```yaml
+name: Repository maintenance audit
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: brunnojob/reporelief@v1.1.0
+        id: audit
+        with:
+          format: markdown
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: ${{ !cancelled() && steps.audit.outputs.report != '' }}
+        with:
+          name: maintenance-plan
+          path: ${{ steps.audit.outputs.report }}
+```
+
+Set `directory` to audit a subdirectory, or choose `json` or `sarif` for automation.
+Optionally set `fail-on` to `high`, `medium`, or `low` to fail the audit step when a
+finding meets or exceeds that priority. The report is still available in that case.
+Review it for private paths and project details before sharing it externally.
 
 ## Project configuration
 

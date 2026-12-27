@@ -1,0 +1,34 @@
+name: RepoRelief maintenance audit
+description: Scan a checkout for maintenance gaps and export a Markdown, JSON, or SARIF report.
+branding:
+  icon: clipboard
+  color: blue
+inputs:
+  directory:
+    description: Directory to audit, relative to the workflow workspace.
+    default: '.'
+  format:
+    description: Report format (markdown, json, or sarif).
+    default: markdown
+  fail-on:
+    description: Optional priority threshold (high, medium, or low).
+    required: false
+outputs:
+  report:
+    description: Absolute path to the generated report, including when a finding meets the threshold.
+    value: ${{ steps.audit.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      with:
+        node-version: '22'
+        package-manager-cache: false
+    - name: Audit the checkout
+      id: audit
+      shell: bash
+      env:
+        REPORELIEF_DIRECTORY: ${{ inputs.directory }}
+        REPORELIEF_FORMAT: ${{ inputs.format }}
+        REPORELIEF_FAIL_ON: ${{ inputs.fail-on }}
+      run: node "$GITHUB_ACTION_PATH/scripts/action.mjs"
