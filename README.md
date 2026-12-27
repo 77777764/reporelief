@@ -30,6 +30,7 @@ RepoRelief turns visible repository signals into a prioritized queue with file-l
 | “Where does this documentation link go?” | Resolves relative Markdown links and reports missing targets with source lines |
 | “Does anyone still read this page?” | Lists Markdown files in `docs/` that no other page links to |
 | “Does this snippet still work?” | Finds unclosed code blocks and invalid `json` examples in Markdown, with line numbers |
+| “Are these years and versions still right?” | Finds copyright ranges that ended in an earlier year and install examples that name an old version |
 | “Where should I add tests?” | Flags modules without matching test filenames |
 | “I'm afraid to touch this file” | Highlights large modules and suggests characterization tests |
 | “What do I review?” | Builds a change checklist and lists matching tests from a Git diff |
@@ -57,6 +58,8 @@ Relative inline links, images and defined reference links are checked against th
 Markdown files in a `docs/` or `doc/` folder are listed as a low-priority finding (`docs.orphan`) when no other scanned Markdown page links to them. Root-relative links, HTML links, links without the `.md` extension and links to the file's folder all count. README, index and summary pages, changelogs, licenses and community files are left out. Navigation files such as `mkdocs.yml` are not read, so turn the rule off if your site lists its pages there.
 
 Code blocks that are never closed (`docs.fence`) and `json` blocks with a syntax error (`docs.json`) are reported with their line. Parts of an object or list and one value per line are accepted. The check skips a block when the first thing that is not JSON is a comment or `...`, and does not read blocks tagged `jsonc` or `json5`.
+
+A copyright range such as `2021-2024` is a low-priority finding (`docs.copyright`) when it ended before the current year and nothing newer is in the same root license, notice or README file. Single years and `2021-present` are left alone. `docs.version` compares exact versions in Markdown with the scanned `package.json` files: `name@1.2.3` in install commands and CDN links, and static shields.io version badges in the README next to the `package.json`. Ranges, tags, changelogs and migration guides are skipped, and so are packages whose own version is a pre-release. Nothing is looked up online. Set either rule to `off` in `.reporeliefrc.json` to disable it.
 
 ## Quick start
 
@@ -89,7 +92,8 @@ Invalid arguments and scan errors exit 1.
 
 `--score` adds a health score from 0 to 100 and a grade to the Markdown, table or
 JSON report. It only counts the findings of this scan, so the same files and
-configuration always give the same score:
+configuration give the same score, apart from the copyright check, which also
+depends on the current year:
 
 - Start at 100. Each finding costs 15 points if it is high, 5 if it is medium and 1 if it is low.
 - One rule family, such as `docs.link` or `debt`, costs 20 points at most.
