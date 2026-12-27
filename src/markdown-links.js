@@ -239,11 +239,7 @@ export function leakedLocalPaths(entries) {
         const snippet = match[1];
         const userMatch = snippet.match(/^(?:\/Users\/|\/home\/|[A-Za-z]:(?:\\|\/)Users(?:\\|\/))([^/\\]+)/i);
         if (userMatch && placeholderUser.test(userMatch[1])) continue;
-        findings.push({
-          source,
-          line: index + 1,
-          snippet
-        });
+        findings.push({ source, line: index + 1, snippet });
       }
     }
   }

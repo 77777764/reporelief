@@ -70,7 +70,7 @@ export function analyze(
   renames = new Map(),
   config = parseConfig(files[configName]),
   // The copyright check needs the year from the caller, so equal input gives an equal report.
-  { includeLocations = false, currentYear } = {}
+  { includeLocations = false, currentYear, scoped = false } = {}
 ) {
   const entries = Object.entries(files).map(([path, content]) => [
     normalizePath(path),
@@ -90,12 +90,11 @@ export function analyze(
     }
   }
 
-  const paths = entries.map(([path]) => path);
   const inventory = [...new Set(availablePaths.map(normalizePath).filter(path => !config.ignored(path)))];
+  const paths = scoped ? inventory : entries.map(([path]) => path);
   const codeEntries = entries.filter(([path]) => sourcePattern.test(path));
-  const tests = new Set(codeEntries
-    .filter(([path]) => testPattern.test(path) || config.mappings.some(mapping => mapping.test.test(path)))
-    .map(([path]) => path));
+  const tests = new Set(paths.filter(path => sourcePattern.test(path) &&
+    (testPattern.test(path) || config.mappings.some(mapping => mapping.test.test(path)))));
   const sources = codeEntries.filter(([path]) => !tests.has(path));
   const testsByModule = indexTests([...tests].filter(path => testPattern.test(path)));
   const testsFor = path => [
@@ -152,7 +151,7 @@ export function analyze(
     );
   }
 
-  const orphans = orphanedDocs(entries, links);
+  const orphans = scoped ? [] : orphanedDocs(entries, links);
   if (orphans.length) {
     add(
       'docs.orphan',
@@ -228,7 +227,7 @@ export function analyze(
     /^readme(?:\.md|\.rst|\.txt)?$/i.test(path)
   );
 
-  if (!readme) {
+  if (!paths.some(path => /^readme(?:\.md|\.rst|\.txt)?$/i.test(path))) {
     add(
       'docs.readme',
       'high',
@@ -236,7 +235,7 @@ export function analyze(
       ['No root README found'],
       'Document purpose, setup, one runnable example and the test command.'
     );
-  } else {
+  } else if (readme) {
     const sections = [
       ['setup', /install|setup|getting started|quick.?start/i],
       ['testing', /test|verification/i],

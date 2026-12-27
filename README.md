@@ -153,6 +153,16 @@ Use `--json` or `--changed` separately for the full report or a change review.
 
 `--changed` uses `git diff BASE...HEAD`. It requires the base revision in the target repository and excludes uncommitted changes. A comparison against the current branch produces no changed files.
 
+Use `--diff-only` to read the working-tree contents of staged and unstaged
+tracked changes. RepoRelief still indexes paths for link targets and test names.
+It only checks an anchor or documented install version when the relevant target
+text or package manifest is also scanned, and skips the repository-wide orphan
+check. Outside Git, it prints a message and runs a full audit.
+
+The `docs.local-paths` rule flags personal absolute paths in documentation outside
+Markdown fences and can be disabled through `severity` in `.reporeliefrc.json`.
+Review the matched snippets before sharing a report.
+
 ## GitHub Action
 
 The reusable audit action generates a maintenance report from a checkout. It reads
