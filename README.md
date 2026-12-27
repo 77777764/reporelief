@@ -29,6 +29,7 @@ RepoRelief turns visible repository signals into a prioritized queue with file-l
 | “I'll write the docs later” | Finds missing setup, usage and testing sections |
 | “Where does this documentation link go?” | Resolves relative Markdown links and reports missing targets with source lines |
 | “Does anyone still read this page?” | Lists Markdown files in `docs/` that no other page links to |
+| “Does this snippet still work?” | Finds unclosed code blocks and invalid `json` examples in Markdown, with line numbers |
 | “Where should I add tests?” | Flags modules without matching test filenames |
 | “I'm afraid to touch this file” | Highlights large modules and suggests characterization tests |
 | “What do I review?” | Builds a change checklist and lists matching tests from a Git diff |
@@ -54,6 +55,8 @@ node bin/reporelief.js examples/neglected-repo
 Relative inline links, images and defined reference links are checked against the local path inventory. Query strings and fragments are stripped for path lookup; URL-encoded filenames are decoded. Directories count as existing targets. `#anchor` links, in the same file or in another scanned Markdown file, are compared with GitHub-style heading slugs, HTML `id`/`name` values and `{#custom-id}` suffixes, ignoring case. External URLs, root-relative paths, HTML links and fenced/inline code examples are not validated. This is a bounded Markdown heuristic, not a full CommonMark parser. Excluded files and directories can appear missing; no instruction correctness is inferred.
 
 Markdown files in a `docs/` or `doc/` folder are listed as a low-priority finding (`docs.orphan`) when no other scanned Markdown page links to them. Root-relative links, HTML links, links without the `.md` extension and links to the file's folder all count. README, index and summary pages, changelogs, licenses and community files are left out. Navigation files such as `mkdocs.yml` are not read, so turn the rule off if your site lists its pages there.
+
+Code blocks that are never closed (`docs.fence`) and `json` blocks with a syntax error (`docs.json`) are reported with their line. Parts of an object or list and one value per line are accepted. The check skips a block when the first thing that is not JSON is a comment or `...`, and does not read blocks tagged `jsonc` or `json5`.
 
 ## Quick start
 
