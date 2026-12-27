@@ -19,6 +19,74 @@ function visibleMarkdown(text, { inlineCode = false } = {}) {
   return inlineCode ? lines : lines.map(line => line.replace(/(`+).*?\1/g, code => ' '.repeat(code.length)));
 }
 
+// Blanks HTML comments, keeping every line and column. "<!--" is plain text in code, and in
+// a sentence when the comment is not closed in the same paragraph. With blocks, only comments
+// that start a line are blanked.
+function withoutComments(text, { blocks = false } = {}) {
+  if (!text.includes('<!--')) return text;
+  const starts = [0, ...[...text.matchAll(/\r\n|\n|\r/g)].map(match => match.index + match[0].length)];
+  const lastClose = text.lastIndexOf('-->');
+  let fences = fencedBlocks(text);
+  let index = 0;
+  let next = 0;
+  // Keep source offsets stable, and only copy each marked range once.
+  const spans = [];
+  let copied = 0;
+  const materialize = () => spans.join('') + text.slice(copied);
+  let fenceIndex = 0;
+  let ordinaryLine = -1;
+
+  for (let at = text.indexOf('<!--'); at >= 0; at = text.indexOf('<!--', next)) {
+    while (starts[index + 1] <= at) index++;
+    while (fenceIndex < fences.length && fences[fenceIndex].end <= index) fenceIndex++;
+    const fence = fences[fenceIndex];
+    if (fence && fence.line - 1 <= index) {
+      if (fence.end >= starts.length) break;
+      next = starts[fence.end];
+      continue;
+    }
+
+    next = at + 4;
+    let block = false;
+    let standalone = false;
+    if (ordinaryLine !== index) {
+      // Earlier masked text on this line can affect indentation and inline code.
+      if (copied > starts[index]) {
+        text = materialize();
+        copied = 0;
+        spans.length = 0;
+      }
+      const line = text.slice(starts[index], starts[index + 1]);
+      const before = text.slice(starts[index], at);
+      if (line.includes('`') && line.replace(/(`+).*?\1/g, code => ' '.repeat(code.length))[before.length] !== '<') continue;
+      block = /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*$/.test(before);
+      standalone = /^ {0,3}$/.test(before);
+      if (/[a-z]/i.test(before) && !line.includes('`')) ordinaryLine = index;
+    }
+    if (text[at - 1] === '\\') continue;
+    const close = at + 2 <= lastClose ? text.indexOf('-->', at + 2) : -1;
+    if (close < 0 && !standalone) continue;
+
+    const end = close < 0 ? text.length : close + 3;
+    const comment = text.slice(at, end);
+    if (!block && (blocks || /\r?\n[ \t]*\r?\n|\r[ \t]*\r/.test(comment))) continue;
+
+    spans.push(text.slice(copied, at), comment.replace(/[^\r\n]/g, ' '));
+    copied = end;
+    // A fence inside the comment does not open a code block.
+    if (/`{3}|~{3}/.test(comment)) {
+      text = materialize();
+      spans.length = 0;
+      copied = 0;
+      fences = fencedBlocks(text);
+      fenceIndex = 0;
+    }
+    next = end;
+  }
+
+  return materialize();
+}
+
 // GitHub's heading slug: lowercase, punctuation dropped, each space turned into a hyphen.
 function slugify(heading) {
   const letters = text => text.replace(/[^\p{L}\p{M}\p{Nd}\p{Nl}\p{Pc}\uE000 -]/gu, '');
@@ -37,7 +105,8 @@ function slugify(heading) {
 
 // Heading slugs plus explicit HTML id/name values and {#custom-id} suffixes.
 function markdownAnchors(text) {
-  const lines = visibleMarkdown(text.replace(/^\uFEFF/, ''), { inlineCode: true });
+  // GitHub keeps a comment's place in a heading: "## Usage <!-- x -->" is #usage-.
+  const lines = visibleMarkdown(withoutComments(text.replace(/^\uFEFF/, ''), { blocks: true }), { inlineCode: true });
   const anchors = new Set();
   const repeats = new Map();
 
@@ -103,10 +172,7 @@ export function missingMarkdownLinks(entries, availablePaths, { positions = fals
   for (const [source, text] of entries.filter(([p]) =>
     /\.(md|markdown)$/i.test(p)
   )) {
-    const editable = positions
-      ? text.replace(/<!--[\s\S]*?(?:-->|$)/g, comment => comment.replace(/[^\r\n]/g, ' '))
-      : text;
-    const lines = visibleMarkdown(editable);
+    const lines = visibleMarkdown(withoutComments(text));
     if (positions) {
       for (const [index, line] of lines.entries()) {
         if (/^(?: {4}|\t)/.test(line)) lines[index] = '';
@@ -194,7 +260,7 @@ export function orphanedDocs(entries, links) {
     .filter(path => docsFile.test(path) && !standalonePage.test(path));
   if (!candidates.length) return [];
 
-  const html = pages.flatMap(([source, text]) => visibleMarkdown(text).flatMap(line =>
+  const html = pages.flatMap(([source, text]) => visibleMarkdown(withoutComments(text)).flatMap(line =>
     [...line.matchAll(/<a\s[^>]*?\bhref\s*=\s*["']([^"']+)["']/gi)].map(match => ({ source, destination: match[1] }))));
   const linkedBy = new Map();
 
