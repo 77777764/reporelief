@@ -51,6 +51,7 @@ test('formats and inclusive priority thresholds', () => {
   assert.match(table.stdout, /^Priority +Finding/);
   assert.match(table.stdout, /heuristic/);
   assert.equal(audit('--fail-on', 'unknown').status, 1);
-  assert.equal(audit('--format', 'html').status, 1);
+  assert.equal(audit('--format', 'xml').status, 1);
+  assert.equal(audit('--format', 'html').status, 0);
   assert.equal(run('.', '--fail-on', 'high').status, 0);
 });

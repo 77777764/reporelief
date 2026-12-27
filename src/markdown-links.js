@@ -1,3 +1,5 @@
+import { fencedBlocks } from './markdown-fences.js';
+
 const normalize = path => {
   const parts = [];
   for (const part of path.replaceAll('\\', '/').split('/')) {
@@ -11,26 +13,10 @@ const normalize = path => {
 const labelKey = label => label.trim().replace(/\s+/g, ' ').toLowerCase();
 
 function visibleMarkdown(text, { inlineCode = false } = {}) {
-  let fence;
+  const lines = text.split(/\r\n|\n|\r/);
+  for (const { line, end } of fencedBlocks(text)) lines.fill('', line - 1, end);
 
-  return text.split(/\r\n|\n|\r/).map(line => {
-    const marker = line.match(/^ {0,3}(`{3,}|~{3,})/);
-
-    // A backtick info string cannot hold a backtick: ```code``` on one line is inline code.
-    if (marker && (fence || marker[1][0] === '~' || !line.slice(marker[0].length).includes('`'))) {
-      if (!fence) fence = marker[1];
-      else if (
-        marker[1][0] === fence[0] &&
-        marker[1].length >= fence.length &&
-        /^[ \t]*$/.test(line.slice(marker[0].length))
-      ) fence = undefined;
-
-      return '';
-    }
-
-    if (fence) return '';
-    return inlineCode ? line : line.replace(/(`+).*?\1/g, code => ' '.repeat(code.length));
-  });
+  return inlineCode ? lines : lines.map(line => line.replace(/(`+).*?\1/g, code => ' '.repeat(code.length)));
 }
 
 // GitHub's heading slug: lowercase, punctuation dropped, each space turned into a hyphen.
@@ -230,4 +216,33 @@ export function orphanedDocs(entries, links) {
   return candidates.filter(path => ![
     path, path.replace(markdownFile, ''), path.split('/').slice(0, -1).join('/')
   ].some(target => [...linkedBy.get(target) ?? []].some(source => source !== path)));
+}
+
+const docFilePattern = /\.(?:md|markdown|mdx|txt|rst|adoc)$/i;
+const localPathPattern = /(?:^|[^A-Za-z0-9_./\\-])((?:\/Users\/[A-Za-z0-9._-]+(?:\/[^\s)"'`<>]+)*|\/home\/[A-Za-z0-9._-]+(?:\/[^\s)"'`<>]+)*|[A-Za-z]:(?:\\|\/)Users(?:\\|\/)[A-Za-z0-9._-]+(?:(?:\\|\/)[^\s)"'`<>]+)*))/g;
+const placeholderUser = /^(?:user|username|name|your[-_]?name|your[-_]?user|example|me|dev)$/i;
+
+export function leakedLocalPaths(entries) {
+  const findings = [];
+
+  for (const [source, text] of entries) {
+    if (!docFilePattern.test(source)) continue;
+    const isMarkdown = /\.(?:md|markdown|mdx)$/i.test(source);
+    const lines = isMarkdown
+      ? visibleMarkdown(text.replace(/^\uFEFF/, ''), { inlineCode: true })
+      : text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
+
+    for (const [index, line] of lines.entries()) {
+      localPathPattern.lastIndex = 0;
+      let match;
+      while ((match = localPathPattern.exec(line)) !== null) {
+        const snippet = match[1];
+        const userMatch = snippet.match(/^(?:\/Users\/|\/home\/|[A-Za-z]:(?:\\|\/)Users(?:\\|\/))([^/\\]+)/i);
+        if (userMatch && placeholderUser.test(userMatch[1])) continue;
+        findings.push({ source, line: index + 1, snippet });
+      }
+    }
+  }
+
+  return findings;
 }

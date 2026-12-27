@@ -30,6 +30,7 @@ RepoRelief turns visible repository signals into a prioritized queue with file-l
 | “Where does this documentation link go?” | Resolves relative Markdown links and reports missing targets with source lines |
 | “Does anyone still read this page?” | Lists Markdown files in `docs/` that no other page links to |
 | “Does this snippet still work?” | Finds unclosed code blocks and invalid `json` examples in Markdown, with line numbers |
+| “Are these years and versions still right?” | Finds copyright ranges that ended in an earlier year and install examples that name an old version |
 | “Where should I add tests?” | Flags modules without matching test filenames |
 | “I'm afraid to touch this file” | Highlights large modules and suggests characterization tests |
 | “What do I review?” | Builds a change checklist and lists matching tests from a Git diff |
@@ -58,6 +59,8 @@ Markdown files in a `docs/` or `doc/` folder are listed as a low-priority findin
 
 Code blocks that are never closed (`docs.fence`) and `json` blocks with a syntax error (`docs.json`) are reported with their line. Parts of an object or list and one value per line are accepted. The check skips a block when the first thing that is not JSON is a comment or `...`, and does not read blocks tagged `jsonc` or `json5`.
 
+A copyright range such as `2021-2024` is a low-priority finding (`docs.copyright`) when it ended before the current year and nothing newer is in the same root license, notice or README file. Single years and `2021-present` are left alone. `docs.version` compares exact versions in Markdown with the scanned `package.json` files: `name@1.2.3` in install commands and CDN links, and static shields.io version badges in the README next to the `package.json`. Ranges, tags, changelogs and migration guides are skipped, and so are packages whose own version is a pre-release. Nothing is looked up online. Set either rule to `off` in `.reporeliefrc.json` to disable it.
+
 ## Quick start
 
 Requires Node.js 22 or later. Only changed-file reviews need Git.
@@ -69,7 +72,8 @@ To try this checkout before publication, run `npm pack` here and then
 from the directory to scan.
 
 Use `--format table` for a priority summary, `--format json` (or `--json`) for
-automation, `--format sarif` for SARIF 2.1.0 dashboards, or `--format markdown` for the default plan. Test matches use
+automation, `--format sarif` for SARIF 2.1.0 dashboards, `--format html` for one
+self-contained report file, or `--format markdown` for the default plan. Test matches use
 filename and directory heuristics. RepoRelief never measures coverage.
 
 SARIF maps high, medium and low findings to error, warning and note levels.
@@ -79,6 +83,8 @@ display those). Ambiguous normalized paths also remain locationless. Artifact
 URIs are relative to the scanned directory, without its absolute local path.
 Use the scan root as the source root in consuming tools.
 
+The HTML report is one file with inline CSS and JavaScript. Search, severity filter pills and findings grouped by file work offline when the file is opened directly from disk (`file://`). It loads no fonts or scripts and makes no network requests; its content security policy blocks them. It contains the same paths and evidence as the JSON report, so review it before sharing.
+
 For supplied valid `package.json` files, the audit flags missing or blank `scripts.test` and the default npm init test placeholder. Missing lint/build scripts are low-priority suggestions; not every project needs them. Scripts are never executed or validated, and unreadable or invalid manifests are not assessed. Configure the rule families `ci.npm-test`, `ci.npm-lint` and `ci.npm-build` to suit your repository.
 
 The audit suggests missing `CONTRIBUTING.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md` when neither the root nor `.github/` contains the supplied text file. These are low-priority readiness hints; the file contents are not validated. Ignoring the canonical root filename suppresses its check; an ignored alternative under `.github/` does not count as present. Use `community.contributing`, `community.security` and `community.code-of-conduct` to configure severity individually.
@@ -87,9 +93,10 @@ With `--fail-on high|medium|low`, exit status 2 means at least one finding
 met or exceeded the threshold. A successful scan otherwise exits 0.
 Invalid arguments and scan errors exit 1.
 
-`--score` adds a health score from 0 to 100 and a grade to the Markdown, table or
+`--score` adds a health score from 0 to 100 and a grade to the Markdown, table, HTML or
 JSON report. It only counts the findings of this scan, so the same files and
-configuration always give the same score:
+configuration give the same score, apart from the copyright check, which also
+depends on the current year:
 
 - Start at 100. Each finding costs 15 points if it is high, 5 if it is medium and 1 if it is low.
 - One rule family, such as `docs.link` or `debt`, costs 20 points at most.
@@ -124,6 +131,9 @@ node bin/reporelief.js /path/to/project --score --min-score 80
 # Export SARIF findings for compatible tools
 node bin/reporelief.js /path/to/project --format sarif --output maintenance.sarif
 
+# Open a single-file HTML report with search and severity filters
+node bin/reporelief.js /path/to/project --format html --output maintenance-report.html
+
 # Save an actionable Markdown plan
 node bin/reporelief.js /path/to/project > maintenance-plan.md
 
@@ -142,6 +152,16 @@ Use `--json` or `--changed` separately for the full report or a change review.
 `--output FILE` saves the report as UTF-8 and creates missing parent directories. Use a new path for each report. The CLI prints the destination to stderr.
 
 `--changed` uses `git diff BASE...HEAD`. It requires the base revision in the target repository and excludes uncommitted changes. A comparison against the current branch produces no changed files.
+
+Use `--diff-only` to read the working-tree contents of staged and unstaged
+tracked changes. RepoRelief still indexes paths for link targets and test names.
+It only checks an anchor or documented install version when the relevant target
+text or package manifest is also scanned, and skips the repository-wide orphan
+check. Outside Git, it prints a message and runs a full audit.
+
+The `docs.local-paths` rule flags personal absolute paths in documentation outside
+Markdown fences and can be disabled through `severity` in `.reporeliefrc.json`.
+Review the matched snippets before sharing a report.
 
 ## GitHub Action
 

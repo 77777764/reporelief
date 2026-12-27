@@ -1,6 +1,7 @@
 import { configName, parseConfig } from './config.js';
 import { fenceProblems } from './markdown-fences.js';
-import { missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
+import { leakedLocalPaths, missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
+import { staleCopyrights, staleVersions } from './stale-text.js';
 
 const sourcePattern =
   /\.(?:[cm]?[jt]sx?|py|go|rs|java|cs|cpp|c|h|rb|php|swift|kt)$/i;
@@ -68,7 +69,8 @@ export function analyze(
   availablePaths = Object.keys(files),
   renames = new Map(),
   config = parseConfig(files[configName]),
-  { includeLocations = false } = {}
+  // The copyright check needs the year from the caller, so equal input gives an equal report.
+  { includeLocations = false, currentYear, scoped = false } = {}
 ) {
   const entries = Object.entries(files).map(([path, content]) => [
     normalizePath(path),
@@ -88,12 +90,11 @@ export function analyze(
     }
   }
 
-  const paths = entries.map(([path]) => path);
   const inventory = [...new Set(availablePaths.map(normalizePath).filter(path => !config.ignored(path)))];
+  const paths = scoped ? inventory : entries.map(([path]) => path);
   const codeEntries = entries.filter(([path]) => sourcePattern.test(path));
-  const tests = new Set(codeEntries
-    .filter(([path]) => testPattern.test(path) || config.mappings.some(mapping => mapping.test.test(path)))
-    .map(([path]) => path));
+  const tests = new Set(paths.filter(path => sourcePattern.test(path) &&
+    (testPattern.test(path) || config.mappings.some(mapping => mapping.test.test(path)))));
   const sources = codeEntries.filter(([path]) => !tests.has(path));
   const testsByModule = indexTests([...tests].filter(path => testPattern.test(path)));
   const testsFor = path => [
@@ -150,7 +151,7 @@ export function analyze(
     );
   }
 
-  const orphans = orphanedDocs(entries, links);
+  const orphans = scoped ? [] : orphanedDocs(entries, links);
   if (orphans.length) {
     add(
       'docs.orphan',
@@ -184,11 +185,49 @@ export function analyze(
     }
   }
 
+  for (const { path, line, range } of staleCopyrights(entries, currentYear)) {
+    add(
+      `docs.copyright:${path}:${line}`,
+      'low',
+      'Review an outdated copyright year range',
+      [`${path}:${line}: ${range}`],
+      'If the project was changed after that year, extend the range. An older range is still valid for older work.',
+      [{ path, line }]
+    );
+  }
+
+  const versionIds = new Set();
+  for (const { path, line, found, version } of staleVersions(entries)) {
+    // The same example may be twice on one line.
+    const id = `docs.version:${path}:${line}:${found}`;
+    if (versionIds.has(id)) continue;
+    versionIds.add(id);
+    add(
+      id,
+      'low',
+      'Update an outdated version in the docs',
+      [`${path}:${line}: ${found} -> ${version}`],
+      'Use the version from package.json, or leave the version out so the example does not go stale.',
+      [{ path, line }]
+    );
+  }
+
+  for (const leak of leakedLocalPaths(entries)) {
+    add(
+      `docs.local-paths:${leak.source}:${leak.line}:${leak.snippet}`,
+      'medium',
+      'Remove leaked local filesystem path from documentation',
+      [`${leak.source}:${leak.line}: ${leak.snippet}`],
+      'Replace personal absolute local paths with repository-relative paths or explicit placeholders.',
+      [{ path: leak.source, line: leak.line }]
+    );
+  }
+
   const readme = entries.find(([path]) =>
     /^readme(?:\.md|\.rst|\.txt)?$/i.test(path)
   );
 
-  if (!readme) {
+  if (!paths.some(path => /^readme(?:\.md|\.rst|\.txt)?$/i.test(path))) {
     add(
       'docs.readme',
       'high',
@@ -196,7 +235,7 @@ export function analyze(
       ['No root README found'],
       'Document purpose, setup, one runnable example and the test command.'
     );
-  } else {
+  } else if (readme) {
     const sections = [
       ['setup', /install|setup|getting started|quick.?start/i],
       ['testing', /test|verification/i],
@@ -339,9 +378,9 @@ export function analyze(
     schemaVersion: 1,
 
     summary: {
-      files: paths.length,
+      files: entries.length,
       sourceFiles: sources.length,
-      testFiles: tests.size,
+      testFiles: codeEntries.length - sources.length,
       findings: findings.length
     },
 
