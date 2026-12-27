@@ -276,7 +276,7 @@ Run the comparison locally with `node bin/pr-upkeep.js scan --base-ref main --he
 
 Start with **Run sample audit** before selecting a folder. Inspect fictional files with line numbers, apply five in-memory example changes, and watch the same audit engine recalculate the findings. Restore documentation, add a matching test file, add CI and a license, or track a maintenance marker. Restart the example at any time. Sample files are displayed as original English source and are never executed. A disappearing signal demonstrates a rule, not proof of correctness, working CI or measured test coverage.
 
-Then select a local folder, filter by priority, rerun its audit or export the plan. Selected files are processed in the browser without uploading them. Directory selection works in browsers supporting `webkitdirectory`.
+Then select a local folder, filter by priority, or rerun its audit. Export or copy the complete Markdown plan (not just the filtered findings), or download the complete machine-readable JSON report. Copying requires browser clipboard access; Markdown download is available if that access is denied. Selected files are processed in the browser without uploading them. Directory selection works in browsers supporting `webkitdirectory`.
 
 GitHub READMEs do not run JavaScript or arbitrary iframe embeds, so the README embeds the animated preview and live workflow badges; the interactive tool lives on Pages.
 
