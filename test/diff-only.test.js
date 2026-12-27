@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -73,6 +73,27 @@ test('--diff-only falls back gracefully outside a Git repository', () => {
     assert.match(res.stderr, /Git repository/i);
     const report = JSON.parse(res.stdout);
     assert.ok(Array.isArray(report.findings));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--diff-only inventories Git changes without executing configured filters', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'reporelief-diff-filters-'));
+  try {
+    git(dir, 'init');
+    writeFileSync(join(dir, '.gitattributes'), '*.md filter=probe\n');
+    writeFileSync(join(dir, 'README.md'), '# Sample\n');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-m', 'init');
+    git(dir, 'config', 'filter.probe.clean', 'echo called > filter-called.txt; cat');
+    git(dir, 'config', 'filter.probe.process', 'echo called > filter-called.txt; cat');
+    git(dir, 'config', 'filter.probe.required', 'true');
+    writeFileSync(join(dir, 'README.md'), '# Changed\n\n[Missing](missing.md)\n');
+    const scan = spawnSync(process.execPath, [cli, dir, '--diff-only', '--json'], { encoding: 'utf8' });
+    assert.equal(scan.status, 0, scan.stderr);
+    assert.ok(JSON.parse(scan.stdout).findings.some(f => f.id.startsWith('docs.link:README.md:')));
+    assert.ok(!existsSync(join(dir, 'filter-called.txt')));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

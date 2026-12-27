@@ -232,12 +232,26 @@ function readWorkingTreeChanges() {
   } catch {
     return null;
   }
+  const gitOptions = { cwd: root, encoding: 'utf8', maxBuffer: 2000000, stdio: ['ignore', 'pipe', 'pipe'] };
+  const overrides = ['-c', 'core.fsmonitor=false'];
+  let keys = '';
+  try {
+    keys = execFileSync('git', ['config', '--name-only', '--null', '--get-regexp',
+      '^filter\\..*\\.(clean|smudge|process|required)$'], gitOptions);
+  } catch (error) {
+    if (error.status !== 1) throw error;
+  }
+  // Looking up working tree changes can otherwise invoke a configured clean filter.
+  const drivers = new Set(keys.split('\0').filter(Boolean).map(key => key.slice(0, key.lastIndexOf('.'))));
+  for (const driver of drivers) {
+    for (const setting of ['clean=', 'smudge=', 'process=', 'required=false']) {
+      overrides.push('-c', `${driver}.${setting}`);
+    }
+  }
   const paths = new Set();
-  for (const args of [
-    ['diff', '--relative', '--name-only', '-z', '--', '.'],
-    ['diff', '--relative', '--cached', '--name-only', '-z', '--', '.']
-  ]) {
-    const out = execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 2000000 });
+  const flags = ['--relative', '--name-only', '-z', '--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty'];
+  for (const mode of [[], ['--cached']]) {
+    const out = execFileSync('git', [...overrides, 'diff', ...flags, ...mode, '--', '.'], gitOptions);
     for (const entry of out.split('\0')) {
       if (entry) paths.add(entry);
     }
