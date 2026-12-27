@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { configName, maxConfigBytes, parseConfig } from '../src/config.js';
 import { analyze, toMarkdown } from '../src/analyze.js';
 import { toSarif } from '../src/sarif.js';
+import { toHtml } from '../src/html.js';
 import { healthScore, scoreSummary } from '../src/score.js';
 import { suggestLinkFixes, unifiedDiff, writeLinkFix } from '../src/fix-links.js';
 import { parseArgs } from 'node:util';
@@ -42,7 +43,7 @@ try {
 }
 const { values, positionals } = parsed;
 if (values.help) {
-  console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif] [--changed BASE]
+  console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif|html] [--changed BASE]
                    [--fail-on high|medium|low] [--score] [--min-score 0-100]
                    [--json] [--config PATH] [--output FILE]
        reporelief [directory] --init-checklist [--config PATH] [--output FILE]
@@ -51,6 +52,7 @@ if (values.help) {
 --output FILE saves the report to a new UTF-8 file and creates parent directories.
 --config PATH overrides the default .reporeliefrc.json in the scanned directory.
 Default output is Markdown. --json aliases --format json.
+--format html writes one self-contained report with search and severity filters.
 --fail-on exits 2 for findings at or above the threshold.
 --score adds a 0-100 health score with a grade from A to F to the report.
 --min-score exits 2 when the health score is lower.
@@ -83,7 +85,7 @@ if (checklist) {
   }
 }
 if (values.json && format !== 'json') usageError('Conflicting output formats');
-if (!['json', 'markdown', 'table', 'sarif'].includes(format)) usageError('Invalid --format');
+if (!['json', 'markdown', 'table', 'sarif', 'html'].includes(format)) usageError('Invalid --format');
 if (threshold !== undefined && !priorities.includes(threshold)) usageError('Invalid --fail-on');
 const minScore = values['min-score'];
 if (minScore !== undefined && !/^(?:100|[1-9]?\d)$/.test(minScore)) usageError('--min-score requires a whole number from 0 to 100');
@@ -270,12 +272,12 @@ function withScore(markdown, score) {
 
 async function report() {
   const { changed, renames } = readChanges(values.changed);
-  const report = analyze(files, changed, availablePaths, renames, config, { includeLocations: format === 'sarif' });
+  const report = analyze(files, changed, availablePaths, renames, config, { includeLocations: format === 'sarif' || format === 'html' });
   const score = healthScore(report.findings);
   if (values.score) report.score = score;
   const text = checklist ? toChecklist(report) :
     (format === 'json' ? JSON.stringify(report, null, 2) : format === 'sarif' ? JSON.stringify(toSarif(report), null, 2) :
-      format === 'table' ? toTable(report) : withScore(toMarkdown(report), report.score)) + '\n';
+      format === 'table' ? toTable(report) : format === 'html' ? toHtml(report) : withScore(toMarkdown(report), report.score)) + '\n';
   if (values.output === undefined) process.stdout.write(text);
   else {
     const target = resolve(values.output);
