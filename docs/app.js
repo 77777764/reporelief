@@ -1,6 +1,6 @@
 import { configName, maxConfigBytes, parseConfig } from './config.js';
 import { analyze } from './analyze.js';
-import { t, localizeReport, exportMarkdown } from './i18n.js?v=20261115-demo';
+import { t, localizeReport, exportMarkdown } from './i18n.js?v=20261227-export';
 import { createDemo, applyDemoFix, demoFixes } from './sample.js?v=20261115-demo';
 const $ = id => document.getElementById(id);
 let locale;
@@ -15,6 +15,7 @@ let localFiles;
 let localPaths;
 let localConfig;
 let busy = false;
+let copying = false;
 let requestId = 0;
 let notice;
 const text = (key, vars) => t(locale, key, vars);
@@ -79,6 +80,8 @@ function render() {
   $('status').textContent = busy ? text('reading') : notice ? `${text(notice.key, notice.vars)} ${status}` : status;
   $('rerun').disabled = busy;
   $('export').disabled = busy;
+  $('copy-markdown').disabled = busy || copying;
+  $('download-json').disabled = busy;
   $('workbench').setAttribute('aria-busy', String(busy));
   renderDemo();
 }
@@ -192,13 +195,48 @@ $('folder').addEventListener('change', async event => {
     if (currentRequest === requestId) { busy = false; render(); }
   }
 });
+function downloadReport(content, type, name) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  try {
+    const link = element('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
 $('export').addEventListener('click', () => {
-  const url = URL.createObjectURL(new Blob([exportMarkdown(report, locale)], { type: 'text/markdown;charset=utf-8' }));
-  const link = element('a');
-  link.href = url;
-  link.download = text('downloadName');
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadReport(exportMarkdown(report, locale), 'text/markdown;charset=utf-8', text('downloadName'));
+});
+$('copy-markdown').addEventListener('click', async () => {
+  if (busy || copying) return;
+  copying = true;
+  $('copy-markdown').disabled = true;
+  const snapshot = report;
+  const currentRequest = requestId;
+  let key;
+  try {
+    await navigator.clipboard.writeText(exportMarkdown(snapshot, locale));
+    key = 'markdownCopied';
+  } catch {
+    key = 'copyFailed';
+  } finally {
+    copying = false;
+    // A new audit may have replaced the report while permission was pending.
+    if (!busy && requestId === currentRequest && report === snapshot) notice = { key };
+    render();
+  }
+});
+$('download-json').addEventListener('click', () => {
+  if (busy) return;
+  try {
+    downloadReport(JSON.stringify(report, null, 2) + '\n', 'application/json;charset=utf-8', text('jsonName'));
+    notice = { key: 'jsonDownloadStarted' };
+  } catch {
+    notice = { key: 'jsonDownloadFailed' };
+  }
+  render();
 });
 translatePage();
 runDemo(false);
