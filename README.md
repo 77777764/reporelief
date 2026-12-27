@@ -32,6 +32,7 @@ RepoRelief turns visible repository signals into a prioritized queue with file-l
 | “Does this snippet still work?” | Finds unclosed code blocks and invalid `json` examples in Markdown, with line numbers |
 | “Are these years and versions still right?” | Finds copyright ranges that ended in an earlier year and install examples that name an old version |
 | “Where should I add tests?” | Flags modules without matching test filenames |
+| “Why is this clone so slow?” | Lists unusually large files, and files with mixed line endings when no rule prevents them |
 | “I'm afraid to touch this file” | Highlights large modules and suggests characterization tests |
 | “What do I review?” | Builds a change checklist and lists matching tests from a Git diff |
 | “Checks only run on my machine” | Detects missing GitHub Actions workflows and gaps in declared npm scripts |
@@ -60,6 +61,8 @@ Markdown files in a `docs/` or `doc/` folder are listed as a low-priority findin
 Code blocks that are never closed (`docs.fence`) and `json` blocks with a syntax error (`docs.json`) are reported with their line. Parts of an object or list and one value per line are accepted. The check skips a block when the first thing that is not JSON is a comment or `...`, and does not read blocks tagged `jsonc` or `json5`.
 
 A copyright range such as `2021-2024` is a low-priority finding (`docs.copyright`) when it ended before the current year and nothing newer is in the same root license, notice or README file. Single years and `2021-present` are left alone. `docs.version` compares exact versions in Markdown with the scanned `package.json` files: `name@1.2.3` in install commands and CDN links, and static shields.io version badges in the README next to the `package.json`. Ranges, tags, changelogs and migration guides are skipped, and so are packages whose own version is a pre-release. Nothing is looked up online. Set either rule to `off` in `.reporeliefrc.json` to disable it.
+
+Files above 5 MB are a low-priority finding (`files.large`). Set `maxFileSizeMB` in `.reporeliefrc.json` to change the limit. The CLI leaves out files that Git ignores or that `.gitattributes` tracks with Git LFS; the browser cannot check either. `files.line-endings` lists text files that contain both CRLF and LF endings, unless the root has a `.gitattributes` or an `.editorconfig`. The contents of those two files are not checked, and different endings in different files are not reported.
 
 ## Quick start
 
@@ -216,6 +219,7 @@ Run `node bin/reporelief.js /path/to/project --init` to write a starter `.repore
 
 - **Ignore:** Match paths from the scan root with `/` separators. `*` and `?` stay within one segment; a whole `**` segment spans zero or more directories. Ignoring a directory excludes its descendants. Ignored files, links to ignored targets and ignored changes are omitted. Built-in scan limits and exclusions still apply.
 - **Test mappings:** Keep the default filename heuristics and add explicit pairs for source and test files. Both templates use `{path}` once and may use `{package}` once. In the example, `packages/shop/src/auth/user.ts` maps to `packages/shop/checks/auth/user.case.ts`, not another package’s test. A name match is not measured coverage.
+- **File size:** `maxFileSizeMB` is the limit for `files.large`, 5 by default. One MB is 1,000,000 bytes.
 - **Severity:** Set a rule family to `high`, `medium`, `low` or `off`. For example, `docs.link` covers all missing Markdown targets and `docs.anchor` covers links to missing headings. The [bundled schema](reporelief.schema.json) lists the supported rule names and offers editor completion. RepoRelief never fetches it during a scan.
 
 <details>

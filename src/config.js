@@ -1,7 +1,7 @@
 export const configName = '.reporeliefrc.json';
 export const maxConfigBytes = 512000;
 
-const rules = ['docs.readme', 'docs.setup', 'docs.testing', 'docs.usage', 'docs.link', 'docs.anchor', 'docs.orphan', 'docs.local-paths', 'docs.fence', 'docs.json', 'docs.copyright', 'docs.version', 'ci.missing', 'ci.npm-test', 'ci.npm-lint', 'ci.npm-build', 'license.missing', 'community.contributing', 'community.security', 'community.code-of-conduct', 'tests.mapping', 'size', 'debt'];
+const rules = ['docs.readme', 'docs.setup', 'docs.testing', 'docs.usage', 'docs.link', 'docs.anchor', 'docs.orphan', 'docs.local-paths', 'docs.fence', 'docs.json', 'docs.copyright', 'docs.version', 'ci.missing', 'ci.npm-test', 'ci.npm-lint', 'ci.npm-build', 'license.missing', 'community.contributing', 'community.security', 'community.code-of-conduct', 'tests.mapping', 'files.large', 'files.line-endings', 'size', 'debt'];
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = message => { throw new Error(message); };
 const relative = value => typeof value === 'string' && value.length > 0 &&
@@ -51,12 +51,13 @@ export function parseConfig(text) {
   if (text !== undefined) {
     try { config = JSON.parse(text); } catch { fail('invalid JSON'); }
   }
-  if (!object(config) || Object.keys(config).some(key => !['$schema', 'ignore', 'testPatterns', 'severity'].includes(key)))
-    fail('expected an object with ignore, testPatterns or severity');
-  const { ignore = [], testPatterns = [], severity = {} } = config;
+  if (!object(config) || Object.keys(config).some(key => !['$schema', 'ignore', 'testPatterns', 'maxFileSizeMB', 'severity'].includes(key)))
+    fail('expected an object with ignore, testPatterns, maxFileSizeMB or severity');
+  const { ignore = [], testPatterns = [], maxFileSizeMB = 5, severity = {} } = config;
   if (config.$schema !== undefined && typeof config.$schema !== 'string') fail('$schema must be a string');
   if (!Array.isArray(ignore) || !ignore.every(relative)) fail('ignore must be an array of repo-relative globs');
   if (!Array.isArray(testPatterns)) fail('testPatterns must be an array of source/test mappings');
+  if (typeof maxFileSizeMB !== 'number' || !(maxFileSizeMB > 0)) fail('maxFileSizeMB must be a number above 0');
   if (!object(severity) || Object.entries(severity).some(([id, level]) =>
     !rules.includes(id) || !['off', 'low', 'medium', 'high'].includes(level))) fail('invalid rule or level in severity');
 
@@ -81,6 +82,7 @@ export function parseConfig(text) {
       const parts = path.split('/');
       return ignores.some(glob => ignoredBy(glob, parts));
     },
-    mappings, severity
+    mappings, severity,
+    maxFileBytes: maxFileSizeMB * 1000000
   };
 }

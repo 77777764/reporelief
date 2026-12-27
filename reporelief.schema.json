@@ -23,6 +23,12 @@
         }
       }
     },
+    "maxFileSizeMB": {
+      "description": "Report files larger than this many megabytes (1 MB is 1,000,000 bytes).",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "default": 5
+    },
     "severity": {
       "description": "Override a rule's default priority, or turn it off.",
       "type": "object",
@@ -48,6 +54,8 @@
         "community.security": { "$ref": "#/$defs/level" },
         "community.code-of-conduct": { "$ref": "#/$defs/level" },
         "tests.mapping": { "$ref": "#/$defs/level" },
+        "files.large": { "$ref": "#/$defs/level" },
+        "files.line-endings": { "$ref": "#/$defs/level" },
         "size": { "$ref": "#/$defs/level" },
         "debt": { "$ref": "#/$defs/level" }
       },
