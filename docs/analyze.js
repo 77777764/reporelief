@@ -1,4 +1,5 @@
 import { configName, parseConfig } from './config.js';
+import { fenceProblems } from './markdown-fences.js';
 import { missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
 
 const sourcePattern =
@@ -159,6 +160,28 @@ export function analyze(
       'Link each page from the README or a related page, or remove it if it is outdated. Navigation files of documentation sites are not read.',
       orphans.map(path => ({ path }))
     );
+  }
+
+  for (const { path, line, fence, expected, found } of fenceProblems(entries)) {
+    if (fence) {
+      add(
+        `docs.fence:${path}:${line}`,
+        'medium',
+        'Close a Markdown code block',
+        [`${path}:${line}: ${fence} is never closed`],
+        'Add the closing fence. If this block looks complete, check the fences above it: a missing one shifts all that follow.',
+        [{ path, line }]
+      );
+    } else {
+      add(
+        `docs.json:${path}:${line}`,
+        'low',
+        'Fix invalid JSON in a Markdown code block',
+        [`${path}:${line}: expected ${expected} but found ${found}`],
+        'Correct the snippet so it can be copied. Use another language tag if it is not meant to be JSON.',
+        [{ path, line }]
+      );
+    }
   }
 
   const readme = entries.find(([path]) =>

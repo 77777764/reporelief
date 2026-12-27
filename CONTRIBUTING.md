@@ -14,7 +14,7 @@ Useful first contributions: improve Python test-name matching, add language-spec
 
 When changing Markdown link validation:
 
-- Keep `src/markdown-links.js` and `docs/markdown-links.js` identical.
+- Keep `src/markdown-links.js` and `docs/markdown-links.js` identical, and the same for `markdown-fences.js`.
 - Add tests for relative paths and source line numbers.
 - Check existing image files without treating binary content as source text.
 - Do not claim that external URLs or setup instructions are valid. Anchors are only compared with GitHub-style heading slugs.

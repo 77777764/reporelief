@@ -83,6 +83,10 @@ const reportText = {
   'Choose and add a license appropriate to the project.': 'Escolha e adicione uma licença adequada ao projeto.',
   'Review docs that no other page links to': 'Revisar documentos sem links em outras páginas',
   'Link each page from the README or a related page, or remove it if it is outdated. Navigation files of documentation sites are not read.': 'Adicione um link para cada página no README ou em uma página relacionada, ou remova-a se estiver desatualizada. Arquivos de navegação de sites de documentação não são lidos.',
+  'Close a Markdown code block': 'Fechar um bloco de código Markdown',
+  'Add the closing fence. If this block looks complete, check the fences above it: a missing one shifts all that follow.': 'Adicione a cerca de fechamento. Se este bloco parecer completo, verifique as cercas acima dele: uma cerca ausente desloca todas as seguintes.',
+  'Fix invalid JSON in a Markdown code block': 'Corrigir JSON inválido em um bloco de código Markdown',
+  'Correct the snippet so it can be copied. Use another language tag if it is not meant to be JSON.': 'Corrija o trecho para que possa ser copiado. Use outra linguagem no bloco se ele não for JSON.',
   'Review missing community documentation': 'Revisar a documentação comunitária ausente',
   'CONTRIBUTING.md (root or .github/)': 'CONTRIBUTING.md (raiz ou .github/)',
   'SECURITY.md (root or .github/)': 'SECURITY.md (raiz ou .github/)',
@@ -105,9 +109,17 @@ const reportText = {
   'Test matching uses filenames and conventional directory layouts. Shared integration tests, custom layouts and multiple source files with the same module key may require manual review.': 'A correspondência de testes usa nomes de arquivos e diretórios convencionais. Testes de integração compartilhados, estruturas personalizadas e arquivos de código com a mesma chave de módulo podem exigir revisão manual.',
   'Markdown links: bounded inline/reference syntax only; anchors are compared with GitHub-style heading slugs; no external URL, HTML link or instruction validation. Missing targets may be excluded from the supplied inventory.': 'Links Markdown: somente sintaxe limitada de links diretos e por referência; âncoras são comparadas com slugs de títulos no estilo do GitHub; sem validação de URLs externas, links HTML ou instruções. Destinos ausentes podem ter sido excluídos do inventário fornecido.'
 };
+const jsonParts = {
+  'a value': 'um valor', 'a double-quoted key': 'uma chave entre aspas duplas', 'the end of the block': 'o fim do bloco'
+};
 export function translateReportText(value, locale) {
   if (locale !== 'pt-BR') return value;
-  return reportText[value] ?? value.replace(/: (\d+) lines$/, ': $1 linhas');
+  return reportText[value] ?? value
+    .replace(/: (\d+) lines$/, ': $1 linhas')
+    .replace(/(:\d+: [`~]{3,}\S*) is never closed$/, '$1 nunca é fechado')
+    .replace(/(:\d+: )expected (.+) but found /, (_, start, expected) =>
+      `${start}esperado ${jsonParts[expected] ?? expected.replace(' or ', ' ou ')}, mas foi encontrado `)
+    .replace(/(mas foi encontrado )the end of the block$/, '$1o fim do bloco');
 }
 export function localizeReport(report, locale) {
   const translate = value => translateReportText(value, locale);
