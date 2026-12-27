@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, resolve, join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { basename, dirname, resolve, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execFile, execFileSync } from 'node:child_process';
 import { configName, maxConfigBytes, parseConfig } from '../src/config.js';
 import { analyze, toMarkdown } from '../src/analyze.js';
 import { toSarif } from '../src/sarif.js';
 import { toHtml } from '../src/html.js';
 import { healthScore, scoreSummary } from '../src/score.js';
+import { watchDirectories } from '../src/watch.js';
 import { suggestLinkFixes, unifiedDiff, writeLinkFix } from '../src/fix-links.js';
 import { parseArgs } from 'node:util';
 
@@ -36,7 +38,8 @@ try {
       output: { type: 'string' },
       'fix-links': { type: 'boolean' },
       'dry-run': { type: 'boolean' },
-      write: { type: 'boolean' }
+      write: { type: 'boolean' },
+      watch: { type: 'boolean' }
     }
   });
 } catch (error) {
@@ -47,6 +50,7 @@ if (values.help) {
   console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif|html] [--changed BASE | --diff-only]
                    [--fail-on high|medium|low] [--score] [--min-score 0-100]
                    [--json] [--config PATH] [--output FILE]
+       reporelief [directory] --watch [--format table|markdown] [--changed BASE | --diff-only] [--score] [--config PATH]
        reporelief [directory] --init-checklist [--config PATH] [--output FILE]
        reporelief [directory] --init [--force] [--config PATH]
        reporelief [directory] --fix-links [--dry-run | --write] [--config PATH]
@@ -60,6 +64,7 @@ Default output is Markdown. --json aliases --format json.
 --min-score exits 2 when the health score is lower.
 --init-checklist prints Markdown tasks grouped by priority.
 --init writes a starter config and refuses to replace one unless --force is given.
+--watch audits again after a file changes and stops with Ctrl+C. Ignored directories are not watched.
 --fix-links previews a unified diff. Add --write to apply the suggested edits.
 Test matching is a filename heuristic. Coverage is never measured.`);
   process.exit(0);
@@ -80,8 +85,14 @@ if (fixLinks) {
 } else if (values.write || values['dry-run']) {
   usageError('--dry-run and --write require --fix-links.');
 }
+if (values.watch) {
+  for (const key of ['init', 'init-checklist', 'fix-links', 'output', 'fail-on', 'min-score', 'json']) {
+    if (key in values) usageError('--' + key + ' and --watch cannot be used together.');
+  }
+  if (!['table', 'markdown', undefined].includes(values.format)) usageError('--watch prints a table or Markdown.');
+}
 const threshold = values['fail-on'];
-const format = values.format ?? (values.json ? 'json' : 'markdown');
+const format = values.format ?? (values.json ? 'json' : values.watch ? 'table' : 'markdown');
 if (checklist) {
   for (const key of ['json', 'changed', 'format', 'fail-on', 'score', 'min-score']) {
     if (key in values) usageError(`--${key} and --init-checklist cannot be used together.`);
@@ -173,10 +184,12 @@ function toChecklist({ findings }) {
   return sections.length ? sections.join('\n\n') + '\n' : '';
 }
 
+const skipped = (path, name) => ignored.has(name) || config.ignored(path) || /^\.env(?:\.|$)/.test(name);
+
 async function walk(relative = '', scope = null) {
   for (const entry of await readdir(join(root, relative), { withFileTypes: true })) {
     const path = relative ? `${relative}/${entry.name}` : entry.name;
-    if (entry.isSymbolicLink() || ignored.has(entry.name) || config.ignored(path) || /^\.env(?:\.|$)/.test(entry.name)) continue;
+    if (entry.isSymbolicLink() || skipped(path, entry.name)) continue;
     availablePaths.push(path);
     if (availablePaths.length > 10000) throw new Error('Inventory limit exceeded (10,000 entries).');
     if (entry.isDirectory()) {
@@ -223,6 +236,45 @@ async function repairLinks() {
     'Dry run: ' + count + ' can be updated.' + (links ? ' Add --write to edit the files.' : ''));
 }
 
+// Run each audit in its own process, so it starts from a clean state.
+async function watchAudits() {
+  const configPath = values.config === undefined ? join(root, configName) : resolve(values.config);
+  const args = [fileURLToPath(import.meta.url), root, '--format', format];
+  if (values.changed !== undefined) args.push('--changed', values.changed);
+  if (values['diff-only']) args.push('--diff-only');
+  if (values.score) args.push('--score');
+  if (values.config !== undefined) args.push('--config', configPath);
+
+  let child;
+  let stopped = false;
+  const { finished, close } = watchDirectories(root, {
+    files: [{ directory: dirname(configPath), name: basename(configPath) }],
+    async loadSkip() {
+      // The audit reports an invalid config. Keep the last ignore rules until it is fixed.
+      config = await loadConfig(configPath, values.config !== undefined).catch(() => config ?? parseConfig());
+      return skipped;
+    },
+    run: () => new Promise(done => {
+      child = execFile(process.execPath, args, { encoding: 'utf8', maxBuffer: 100000000 }, (error, stdout, stderr) => {
+        child = undefined;
+        if (stopped) return done();
+        if (process.stdout.isTTY) process.stdout.write('\x1b[2J\x1b[H');
+        process.stdout.write(stdout);
+        process.stderr.write(stderr || (error ? `RepoRelief: ${error.message}\n` : ''));
+        console.error('\n[%s] Watching for changes. Press Ctrl+C to stop.', new Date().toLocaleTimeString());
+        done();
+      });
+    })
+  });
+  const stop = () => {
+    stopped = true;
+    child?.kill();
+    close();
+  };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  await finished;
+}
 
 // Leave out large files that Git ignores or already stores with Git LFS.
 function skipManagedFiles() {
@@ -318,6 +370,10 @@ try {
   if (values.init) {
     if (!(await lstat(root)).isDirectory()) throw new Error(`${root} is not a directory.`);
     await initConfig();
+  } else if (values.watch) {
+    if (!(await lstat(root)).isDirectory()) throw new Error(`${root} is not a directory.`);
+    if (values.config !== undefined) await loadConfig(resolve(values.config), true);
+    await watchAudits();
   } else {
     config = await loadConfig(values.config === undefined ? join(root, configName) : resolve(values.config), values.config !== undefined);
     const scope = values['diff-only'] ? readWorkingTreeChanges() : null;

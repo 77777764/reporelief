@@ -162,6 +162,17 @@ It only checks an anchor or documented install version when the relevant target
 text or package manifest is also scanned, and skips the repository-wide orphan
 check. Outside Git, it prints a message and runs a full audit.
 
+Use `--watch` while you edit. It audits the directory again after a file
+changes, clears the terminal and prints a table, or Markdown with
+`--format markdown`. Changes that come in quick succession cause one audit.
+Built-in ignores such as `.git/` and `node_modules/`, and paths under `ignore` in
+`.reporeliefrc.json`, are not watched. With `--diff-only`, staging a file does not
+start an audit; the next file change does. Stop with Ctrl+C.
+
+```bash
+node bin/reporelief.js /path/to/project --watch
+```
+
 The `docs.local-paths` rule flags personal absolute paths in documentation outside
 Markdown fences and can be disabled through `severity` in `.reporeliefrc.json`.
 Review the matched snippets before sharing a report.
