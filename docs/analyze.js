@@ -1,5 +1,5 @@
 import { configName, parseConfig } from './config.js';
-import { missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
+import { leakedLocalPaths, missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
 
 const sourcePattern =
   /\.(?:[cm]?[jt]sx?|py|go|rs|java|cs|cpp|c|h|rb|php|swift|kt)$/i;
@@ -158,6 +158,17 @@ export function analyze(
       orphans,
       'Link each page from the README or a related page, or remove it if it is outdated. Navigation files of documentation sites are not read.',
       orphans.map(path => ({ path }))
+    );
+  }
+
+  for (const leak of leakedLocalPaths(entries)) {
+    add(
+      `docs.local-paths:${leak.source}:${leak.line}:${leak.snippet}`,
+      'medium',
+      'Remove leaked local filesystem path from documentation',
+      [`${leak.source}:${leak.line}: ${leak.snippet}`],
+      'Replace personal absolute local paths with repository-relative paths or explicit placeholders.',
+      [{ path: leak.source, line: leak.line }]
     );
   }
 

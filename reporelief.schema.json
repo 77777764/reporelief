@@ -34,6 +34,7 @@
         "docs.link": { "$ref": "#/$defs/level" },
         "docs.anchor": { "$ref": "#/$defs/level" },
         "docs.orphan": { "$ref": "#/$defs/level" },
+        "docs.local-paths": { "$ref": "#/$defs/level" },
         "ci.missing": { "$ref": "#/$defs/level" },
         "ci.npm-test": { "$ref": "#/$defs/level" },
         "ci.npm-lint": { "$ref": "#/$defs/level" },
