@@ -72,7 +72,8 @@ To try this checkout before publication, run `npm pack` here and then
 from the directory to scan.
 
 Use `--format table` for a priority summary, `--format json` (or `--json`) for
-automation, `--format sarif` for SARIF 2.1.0 dashboards, or `--format markdown` for the default plan. Test matches use
+automation, `--format sarif` for SARIF 2.1.0 dashboards, `--format html` for one
+self-contained report file, or `--format markdown` for the default plan. Test matches use
 filename and directory heuristics. RepoRelief never measures coverage.
 
 SARIF maps high, medium and low findings to error, warning and note levels.
@@ -82,6 +83,8 @@ display those). Ambiguous normalized paths also remain locationless. Artifact
 URIs are relative to the scanned directory, without its absolute local path.
 Use the scan root as the source root in consuming tools.
 
+The HTML report is one file with inline CSS and JavaScript. Search, severity filter pills and findings grouped by file work offline when the file is opened directly from disk (`file://`). It loads no fonts or scripts and makes no network requests; its content security policy blocks them. It contains the same paths and evidence as the JSON report, so review it before sharing.
+
 For supplied valid `package.json` files, the audit flags missing or blank `scripts.test` and the default npm init test placeholder. Missing lint/build scripts are low-priority suggestions; not every project needs them. Scripts are never executed or validated, and unreadable or invalid manifests are not assessed. Configure the rule families `ci.npm-test`, `ci.npm-lint` and `ci.npm-build` to suit your repository.
 
 The audit suggests missing `CONTRIBUTING.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md` when neither the root nor `.github/` contains the supplied text file. These are low-priority readiness hints; the file contents are not validated. Ignoring the canonical root filename suppresses its check; an ignored alternative under `.github/` does not count as present. Use `community.contributing`, `community.security` and `community.code-of-conduct` to configure severity individually.
@@ -90,7 +93,7 @@ With `--fail-on high|medium|low`, exit status 2 means at least one finding
 met or exceeded the threshold. A successful scan otherwise exits 0.
 Invalid arguments and scan errors exit 1.
 
-`--score` adds a health score from 0 to 100 and a grade to the Markdown, table or
+`--score` adds a health score from 0 to 100 and a grade to the Markdown, table, HTML or
 JSON report. It only counts the findings of this scan, so the same files and
 configuration give the same score, apart from the copyright check, which also
 depends on the current year:
@@ -127,6 +130,9 @@ node bin/reporelief.js /path/to/project --score --min-score 80
 
 # Export SARIF findings for compatible tools
 node bin/reporelief.js /path/to/project --format sarif --output maintenance.sarif
+
+# Open a single-file HTML report with search and severity filters
+node bin/reporelief.js /path/to/project --format html --output maintenance-report.html
 
 # Save an actionable Markdown plan
 node bin/reporelief.js /path/to/project > maintenance-plan.md
