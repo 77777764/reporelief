@@ -1,6 +1,6 @@
 import { configName, parseConfig } from './config.js';
 import { fenceProblems } from './markdown-fences.js';
-import { missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
+import { leakedLocalPaths, missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
 import { staleCopyrights, staleVersions } from './stale-text.js';
 
 const sourcePattern =
@@ -210,6 +210,17 @@ export function analyze(
       [`${path}:${line}: ${found} -> ${version}`],
       'Use the version from package.json, or leave the version out so the example does not go stale.',
       [{ path, line }]
+    );
+  }
+
+  for (const leak of leakedLocalPaths(entries)) {
+    add(
+      `docs.local-paths:${leak.source}:${leak.line}:${leak.snippet}`,
+      'medium',
+      'Remove leaked local filesystem path from documentation',
+      [`${leak.source}:${leak.line}: ${leak.snippet}`],
+      'Replace personal absolute local paths with repository-relative paths or explicit placeholders.',
+      [{ path: leak.source, line: leak.line }]
     );
   }
 
