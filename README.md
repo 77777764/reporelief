@@ -90,6 +90,22 @@ With `--fail-on high|medium|low`, exit status 2 means at least one finding
 met or exceeded the threshold. A successful scan otherwise exits 0.
 Invalid arguments and scan errors exit 1.
 
+`--score` adds a health score from 0 to 100 and a grade to the Markdown, table or
+JSON report. It only counts the findings of this scan, so the same files and
+configuration give the same score, apart from the copyright check, which also
+depends on the current year:
+
+- Start at 100. Each finding costs 15 points if it is high, 5 if it is medium and 1 if it is low.
+- One rule family, such as `docs.link` or `debt`, costs 20 points at most.
+- 90 or more is an A, 80 a B, 70 a C, 60 a D. Anything lower is an F.
+
+The report lists the points lost for each rule. Severity changes and rules that
+are off in `.reporeliefrc.json` count. The score sums up maintenance signals; it
+does not measure code quality or test coverage.
+
+`--min-score N` exits 2 when the score is below `N`. It works with every report
+format and without `--score`.
+
 A review with `--changed BASE` compares the merge base with HEAD. It checks
 links against the working tree, including links from unchanged pages.
 Git rename suggestions use paths relative to the scan root and appear only
@@ -105,6 +121,9 @@ node bin/reporelief.js /path/to/your/project
 ```bash
 # Structured output for your own tools
 node bin/reporelief.js /path/to/project --json
+
+# Show the health score, and fail below 80
+node bin/reporelief.js /path/to/project --score --min-score 80
 
 # Export SARIF findings for compatible tools
 node bin/reporelief.js /path/to/project --format sarif --output maintenance.sarif
@@ -196,7 +215,7 @@ Run `node bin/reporelief.js /path/to/project --init` to write a starter `.repore
 }
 ```
 
-Every finding provides a rule identifier, priority, evidence and a suggested action. There is no invented quality score.
+Every finding provides a rule identifier, priority, evidence and a suggested action. The optional `--score` only adds up these findings; the breakdown is in [Quick start](#quick-start).
 
 </details>
 
