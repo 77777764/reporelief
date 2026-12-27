@@ -52,7 +52,8 @@ function jsonError(text) {
 const isJson = text => { try { JSON.parse(text); return true; } catch { return false; } };
 
 // Fenced code blocks, also inside lists and quotes. An unclosed one has closed: false.
-function fencedBlocks(text) {
+// line and end are the numbers of the first and last line, including the fences.
+export function fencedBlocks(text) {
   const blocks = [];
   let block;
   let list = false;
@@ -77,12 +78,14 @@ function fencedBlocks(text) {
         column < block.column + 4;
       if (fits && !info.trim()) {
         block.closed = true;
+        block.end = index + 1;
         block = undefined;
         continue;
       }
       // A fence with a language cannot close a block, so the closing one was forgotten.
       if (!fits || !opens || !/^[ \t]*[\w+#.-]+[ \t]*$/.test(info)) {
         block.lines.push(block.quoted ? line.replace(/^[ \t]*>/, '') : line);
+        block.end = index + 1;
         continue;
       }
     }
@@ -92,7 +95,7 @@ function fencedBlocks(text) {
 
     if (opens) {
       block = {
-        marker, column, line: index + 1, closed: false, lines: [], quoted: container.includes('>'),
+        marker, column, line: index + 1, end: index + 1, closed: false, lines: [], quoted: container.includes('>'),
         language: info.trim().split(/\s/)[0].toLowerCase()
       };
       blocks.push(block);

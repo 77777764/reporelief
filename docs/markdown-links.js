@@ -1,3 +1,5 @@
+import { fencedBlocks } from './markdown-fences.js';
+
 const normalize = path => {
   const parts = [];
   for (const part of path.replaceAll('\\', '/').split('/')) {
@@ -11,26 +13,10 @@ const normalize = path => {
 const labelKey = label => label.trim().replace(/\s+/g, ' ').toLowerCase();
 
 function visibleMarkdown(text, { inlineCode = false } = {}) {
-  let fence;
+  const lines = text.split(/\r\n|\n|\r/);
+  for (const { line, end } of fencedBlocks(text)) lines.fill('', line - 1, end);
 
-  return text.split(/\r\n|\n|\r/).map(line => {
-    const marker = line.match(/^ {0,3}(`{3,}|~{3,})/);
-
-    // A backtick info string cannot hold a backtick: ```code``` on one line is inline code.
-    if (marker && (fence || marker[1][0] === '~' || !line.slice(marker[0].length).includes('`'))) {
-      if (!fence) fence = marker[1];
-      else if (
-        marker[1][0] === fence[0] &&
-        marker[1].length >= fence.length &&
-        /^[ \t]*$/.test(line.slice(marker[0].length))
-      ) fence = undefined;
-
-      return '';
-    }
-
-    if (fence) return '';
-    return inlineCode ? line : line.replace(/(`+).*?\1/g, code => ' '.repeat(code.length));
-  });
+  return inlineCode ? lines : lines.map(line => line.replace(/(`+).*?\1/g, code => ' '.repeat(code.length)));
 }
 
 // GitHub's heading slug: lowercase, punctuation dropped, each space turned into a hyphen.
