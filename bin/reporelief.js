@@ -22,6 +22,7 @@ try {
       help: { type: 'boolean' },
       json: { type: 'boolean' },
       changed: { type: 'string' },
+      'diff-only': { type: 'boolean' },
       format: { type: 'string' },
       'fail-on': { type: 'string' },
       'init-checklist': { type: 'boolean' },
@@ -39,7 +40,7 @@ try {
 }
 const { values, positionals } = parsed;
 if (values.help) {
-  console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif] [--changed BASE]
+  console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif] [--changed BASE] [--diff-only]
                    [--fail-on high|medium|low] [--json] [--config PATH] [--output FILE]
        reporelief [directory] --init-checklist [--config PATH] [--output FILE]
        reporelief [directory] --init [--force] [--config PATH]
@@ -208,6 +209,29 @@ async function repairLinks() {
     'Dry run: ' + count + ' can be updated.' + (links ? ' Add --write to edit the files.' : ''));
 }
 
+
+function readWorkingTreeChanges() {
+  try {
+    const inside = execFileSync('git', ['rev-parse', '--is-inside-work-tree'], {
+      cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']
+    }).trim();
+    if (inside !== 'true') return null;
+  } catch {
+    return null;
+  }
+  const paths = new Set();
+  for (const args of [
+    ['diff', '--relative', '--name-only', '-z', '--', '.'],
+    ['diff', '--relative', '--cached', '--name-only', '-z', '--', '.']
+  ]) {
+    const out = execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 2000000 });
+    for (const entry of out.split('\0')) {
+      if (entry) paths.add(entry.replaceAll('\\', '/'));
+    }
+  }
+  return paths;
+}
+
 function readChanges(base) {
   const changed = [];
   const renames = new Map();
@@ -256,7 +280,17 @@ try {
 
 async function report() {
   const { changed, renames } = readChanges(values.changed);
-  const report = analyze(files, changed, availablePaths, renames, config, { includeLocations: format === 'sarif' });
+  let scannedFiles = files;
+  if (values['diff-only']) {
+    const diffPaths = readWorkingTreeChanges();
+    if (diffPaths === null) {
+      console.error('RepoRelief: --diff-only used outside a Git repository; auditing all files.');
+    } else {
+      scannedFiles = Object.fromEntries(Object.entries(files).filter(([path]) => diffPaths.has(path)));
+      for (const path of diffPaths) if (!changed.includes(path)) changed.push(path);
+    }
+  }
+  const report = analyze(scannedFiles, changed, availablePaths, renames, config, { includeLocations: format === 'sarif' });
   const text = checklist ? toChecklist(report) :
     (format === 'json' ? JSON.stringify(report, null, 2) : format === 'sarif' ? JSON.stringify(toSarif(report), null, 2) :
       format === 'table' ? toTable(report) : toMarkdown(report)) + '\n';
