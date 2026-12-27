@@ -1,6 +1,7 @@
 import { configName, parseConfig } from './config.js';
 import { fenceProblems } from './markdown-fences.js';
 import { missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
+import { staleCopyrights, staleVersions } from './stale-text.js';
 
 const sourcePattern =
   /\.(?:[cm]?[jt]sx?|py|go|rs|java|cs|cpp|c|h|rb|php|swift|kt)$/i;
@@ -68,7 +69,8 @@ export function analyze(
   availablePaths = Object.keys(files),
   renames = new Map(),
   config = parseConfig(files[configName]),
-  { includeLocations = false } = {}
+  // The copyright check needs the year from the caller, so equal input gives an equal report.
+  { includeLocations = false, currentYear } = {}
 ) {
   const entries = Object.entries(files).map(([path, content]) => [
     normalizePath(path),
@@ -182,6 +184,33 @@ export function analyze(
         [{ path, line }]
       );
     }
+  }
+
+  for (const { path, line, range } of staleCopyrights(entries, currentYear)) {
+    add(
+      `docs.copyright:${path}:${line}`,
+      'low',
+      'Review an outdated copyright year range',
+      [`${path}:${line}: ${range}`],
+      'If the project was changed after that year, extend the range. An older range is still valid for older work.',
+      [{ path, line }]
+    );
+  }
+
+  const versionIds = new Set();
+  for (const { path, line, found, version } of staleVersions(entries)) {
+    // The same example may be twice on one line.
+    const id = `docs.version:${path}:${line}:${found}`;
+    if (versionIds.has(id)) continue;
+    versionIds.add(id);
+    add(
+      id,
+      'low',
+      'Update an outdated version in the docs',
+      [`${path}:${line}: ${found} -> ${version}`],
+      'Use the version from package.json, or leave the version out so the example does not go stale.',
+      [{ path, line }]
+    );
   }
 
   const readme = entries.find(([path]) =>

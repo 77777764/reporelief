@@ -8,6 +8,7 @@ try { locale = localStorage.getItem('reporelief-language'); } catch {}
 if (!['en', 'pt-BR'].includes(locale)) locale = navigator.language.toLowerCase().startsWith('pt') ? 'pt-BR' : 'en';
 let demoState = createDemo();
 let mode = 'sample';
+const auditOptions = () => ({ currentYear: new Date().getFullYear() });
 let report = analyze(demoState.files);
 const initialCount = report.summary.findings;
 let sourcePath = 'README.md';
@@ -140,7 +141,7 @@ $('findings').addEventListener('click', event => {
   $('sample-source').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 $('rerun').addEventListener('click', () => {
-  report = mode === 'sample' ? analyze(demoState.files) : analyze(localFiles, [], localPaths, undefined, localConfig);
+  report = mode === 'sample' ? analyze(demoState.files) : analyze(localFiles, [], localPaths, undefined, localConfig, auditOptions());
   notice = { key: 'auditAgain', vars: { count: report.summary.findings } };
   render();
 });
@@ -184,7 +185,7 @@ $('folder').addEventListener('change', async event => {
     localFiles = files;
     localPaths = availablePaths;
     localConfig = config;
-    report = analyze(files, [], availablePaths, undefined, config);
+    report = analyze(files, [], availablePaths, undefined, config, auditOptions());
     mode = 'local';
     $('priority').value = 'all';
     notice = undefined;

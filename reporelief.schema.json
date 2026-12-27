@@ -36,6 +36,8 @@
         "docs.orphan": { "$ref": "#/$defs/level" },
         "docs.fence": { "$ref": "#/$defs/level" },
         "docs.json": { "$ref": "#/$defs/level" },
+        "docs.copyright": { "$ref": "#/$defs/level" },
+        "docs.version": { "$ref": "#/$defs/level" },
         "ci.missing": { "$ref": "#/$defs/level" },
         "ci.npm-test": { "$ref": "#/$defs/level" },
         "ci.npm-lint": { "$ref": "#/$defs/level" },

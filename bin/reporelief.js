@@ -256,7 +256,9 @@ try {
 
 async function report() {
   const { changed, renames } = readChanges(values.changed);
-  const report = analyze(files, changed, availablePaths, renames, config, { includeLocations: format === 'sarif' });
+  const report = analyze(files, changed, availablePaths, renames, config, {
+    includeLocations: format === 'sarif', currentYear: new Date().getFullYear()
+  });
   const text = checklist ? toChecklist(report) :
     (format === 'json' ? JSON.stringify(report, null, 2) : format === 'sarif' ? JSON.stringify(toSarif(report), null, 2) :
       format === 'table' ? toTable(report) : toMarkdown(report)) + '\n';
