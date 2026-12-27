@@ -47,6 +47,18 @@ test('--diff-only scopes checks to modified and staged files in Git', () => {
     assert.match(evidenceText, /docs\/staged\.md/);
     assert.match(evidenceText, /docs\/unstaged\.md/);
     assert.doesNotMatch(evidenceText, /docs\/untouched\.md/);
+    assert.ok(!report.findings.some(f => ['docs.readme', 'docs.setup', 'docs.orphan'].includes(f.id)));
+
+    // These files exceed the full scan's byte cap and have no working-tree changes.
+    for (let index = 0; index < 42; index++) {
+      writeFileSync(join(dir, 'bulk-' + index + '.txt'), 'x'.repeat(500000));
+    }
+    const full = spawnSync(process.execPath, [cli, dir, '--json'], { encoding: 'utf8' });
+    assert.equal(full.status, 1, full.stderr);
+    assert.match(full.stderr, /20 MB/);
+    const scoped = spawnSync(process.execPath, [cli, dir, '--diff-only', '--json'], { encoding: 'utf8' });
+    assert.equal(scoped.status, 0, scoped.stderr);
+    assert.deepEqual(JSON.parse(scoped.stdout), report);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

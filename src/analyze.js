@@ -378,9 +378,9 @@ export function analyze(
     schemaVersion: 1,
 
     summary: {
-      files: paths.length,
+      files: entries.length,
       sourceFiles: sources.length,
-      testFiles: tests.size,
+      testFiles: codeEntries.length - sources.length,
       findings: findings.length
     },
 
