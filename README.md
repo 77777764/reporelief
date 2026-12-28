@@ -145,12 +145,20 @@ node bin/reporelief.js /path/to/project --init-checklist > checklist.md
 
 # Compare committed changes with a base revision (run inside the tool checkout)
 node bin/reporelief.js /path/to/project --changed main
+
+# Run only selected rule families
+node bin/reporelief.js /path/to/project --only docs.link,debt
+
+# Leave a noisy rule out of this audit
+node bin/reporelief.js /path/to/project --skip docs.copyright
 ```
 
 `--init-checklist` groups audit tasks by priority and sorts them within each group.
 Each checkbox pairs evidence with a suggested next step. A clean audit prints nothing.
 Review paths before sharing the output, for example with `gh issue create --body-file checklist.md`.
 Use `--json` or `--changed` separately for the full report or a change review.
+
+`--only RULE[,RULE...]` and `--skip RULE[,RULE...]` filter an audit by rule family, for example `docs.link` or `debt`. Both flags accept comma-separated names or can be repeated. Unknown rule names exit with status 1. Filters apply to findings, summaries, health scores, `--fail-on`, `--min-score`, checklists, `--watch`, and every report format. If both flags name the same rule, `--skip` wins. Neither flag can be combined with `--init` or `--fix-links`.
 
 `--output FILE` saves the report as UTF-8 and creates missing parent directories. Use a new path for each report. The CLI prints the destination to stderr.
 
