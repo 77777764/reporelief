@@ -72,7 +72,7 @@ After publication on npm, run `npx --yes reporelief` in a project directory.
 The first download requires network access. The audit itself runs offline.
 To try this checkout before publication, run `npm pack` here and then
 `npx --offline --yes --package=/absolute/path/reporelief-1.1.0.tgz reporelief`
-from the directory to scan.
+from the directory to scan. For checks before committing, see [Local Git hooks](#local-git-hooks).
 
 Use `--format table` for a priority summary, `--format json` (or `--json`) for
 automation, `--format sarif` for SARIF 2.1.0 dashboards, `--format html` for one
@@ -176,6 +176,70 @@ node bin/reporelief.js /path/to/project --watch
 The `docs.local-paths` rule flags personal absolute paths in documentation outside
 Markdown fences and can be disabled through `severity` in `.reporeliefrc.json`.
 Review the matched snippets before sharing a report.
+
+## Local Git hooks
+
+Run the same offline audit at commit time without a global RepoRelief install,
+CI service or API token. Use Node.js 22 or later and Git. The first download of a
+published npm package needs network access; subsequent scans do not fetch
+repository links or contact a service. Until publication, create a local
+tarball with `npm pack` in the RepoRelief checkout, then set these variables in
+the shell from which you commit (use Git Bash on Windows):
+
+```sh
+export REPORELIEF_PACKAGE="/absolute/path/to/reporelief-1.1.0.tgz"
+export npm_config_offline=true
+```
+
+Leave `REPORELIEF_PACKAGE` unset to use the published package once it is
+available. You can also set it to a specific reviewed npm version.
+
+Each recipe reads the repository working tree, including unstaged changes, and
+blocks a commit on findings of medium or high priority (`--fail-on medium`
+returns status 2). Scan failures also block. Review existing findings and
+choose a threshold that fits your repository. Use just the recipe for your
+existing hook setup; preserve any other checks already in that hook.
+
+### Plain Git
+
+For a standard repository with no custom hook path, create
+`.git/hooks/pre-commit` (or add the command to your existing hook):
+
+```sh
+#!/bin/sh
+cd "$(git rev-parse --show-toplevel)" || exit 1
+npx --yes --package="${REPORELIEF_PACKAGE:-reporelief}" reporelief . --format table --fail-on medium
+```
+
+On Unix or Git Bash, run `chmod +x .git/hooks/pre-commit`. Git hooks in
+`.git/hooks` are local to that clone, so share the recipe with teammates.
+
+### Husky
+
+In a project that already uses Husky, add the command below to
+`.husky/pre-commit` alongside existing checks:
+
+```sh
+npx --yes --package="${REPORELIEF_PACKAGE:-reporelief}" reporelief . --format table --fail-on medium
+```
+
+Husky invokes this hook from the project root. Make sure the shell that invokes
+Git can see Node and npm.
+
+### Lefthook
+
+For an existing Lefthook project, add this command under the existing
+`pre-commit.commands` mapping in `lefthook.yml`, or use this full configuration
+if there isn't one:
+
+```yaml
+pre-commit:
+  commands:
+    reporelief:
+      run: npx --yes --package="${REPORELIEF_PACKAGE:-reporelief}" reporelief . --format table --fail-on medium
+```
+
+Run `lefthook install` if the project's hooks haven't been installed yet.
 
 ## GitHub Action
 
