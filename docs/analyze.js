@@ -1,6 +1,6 @@
 import { configName, parseConfig } from './config.js';
 import { fenceProblems } from './markdown-fences.js';
-import { leakedLocalPaths, missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
+import { emptyLinks, leakedLocalPaths, missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
 import { staleCopyrights, staleVersions } from './stale-text.js';
 
 const sourcePattern =
@@ -236,6 +236,17 @@ export function analyze(
         ? `Git rename suggestion: ${suggestion} (repository path). Verify before updating the link.`
         : 'Restore the target or update the link relative to the source file directory. Only local path existence is checked.',
       [{ path: link.source, line: link.line }]
+    );
+  }
+
+  for (const { path, line, link, problem } of emptyLinks(entries)) {
+    add(
+      `docs.empty-link:${path}:${line}:${link}`,
+      'medium',
+      'Complete an unfinished Markdown link',
+      [`${path}:${line}: ${link} ${problem}`],
+      'Add the missing text or the real URL, or remove the link.',
+      [{ path, line }]
     );
   }
 

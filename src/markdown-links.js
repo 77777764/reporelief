@@ -248,6 +248,44 @@ export function missingMarkdownLinks(entries, availablePaths, { positions = fals
   return missing;
 }
 
+// The text may hold images, as in a linked badge.
+const linkPattern = /(?<!\\)(!?)\[((?:!\[[^[\]]*\](?:\([^()]*\))?|\\.|[^[\]\\])*)\]\(\s*(?:<([^<>]*)>|((?:\\.|[^\s()<>\\]|\([^()]*\))*))(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)/g;
+// Domains reserved for examples (RFC 2606).
+const placeholderUrl = /^https?:\/\/(?:[\w-]+\.)*example\.(?:com|net|org)(?![\w.-])/i;
+
+// Links that were never filled in: no text, no URL or a placeholder URL.
+export function emptyLinks(entries) {
+  const found = [];
+
+  for (const [path, text] of entries) {
+    if (!/\.(?:md|markdown)$/i.test(path)) continue;
+    const lines = visibleMarkdown(withoutComments(text), { inlineCode: true });
+
+    for (const [index, line] of lines.entries()) {
+      if (/^(?: {4}|\t)/.test(line)) continue;
+      const report = (link, problem) => found.push({ path, line: index + 1, link, problem });
+      const definition = line.match(/^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)/);
+      if (definition) {
+        if (placeholderUrl.test(definition[1])) report(definition[0].trim(), 'has a placeholder URL');
+        continue;
+      }
+
+      // Inline code counts as link text, but links inside it are only examples.
+      const code = line.replace(/(`+).*?\1/g, code => 'x'.repeat(code.length));
+      for (const match of code.matchAll(linkPattern)) {
+        const [all, image, label, bracketed, plain] = match;
+        const link = line.slice(match.index, match.index + all.length);
+        const url = (bracketed ?? plain).trim();
+        if (!url) report(link, 'has no URL');
+        else if (!image && !label.trim()) report(link, 'has no link text');
+        else if (placeholderUrl.test(url)) report(link, 'has a placeholder URL');
+      }
+    }
+  }
+
+  return found;
+}
+
 const markdownFile = /\.(?:md|markdown)$/i;
 const docsFile = /(?:^|\/)docs?\//i;
 const standalonePage = /(?:^|\/)(?:readme|index|summary|changelog|license|security|contributing|code_of_conduct)\.(?:md|markdown)$/i;
