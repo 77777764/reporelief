@@ -45,14 +45,72 @@ test('a file with both line endings is reported when no rule covers it', () => {
   assert.deepEqual(found('files.line-endings', { 'crlf.txt': files['crlf.txt'], 'lf.txt': files['lf.txt'] }), []);
 });
 
-test('both findings are translated in the Workbench', () => {
-  const report = analyze({ 'a.txt': 'a\r\nb\n' }, [], undefined, undefined, undefined, { sizes: new Map([['b.bin', 6 * MB]]) });
+test('trailing whitespace and missing final newlines are reported per file', () => {
+  const files = {
+    'src/a.js': 'const a = 1;  \r\nconst b = 2;\t\r\nconst c = 3;\n',
+    'space.js': 'ok\r\n  \r\nok\t\r\n',
+    'singular.txt': 'x \n',
+    'notes.txt': 'one \ntwo\t\nthree',
+    'clean.md': '# Clean\n',
+    'crlf.txt': 'a\r\nb\r\n',
+    'empty.txt': '',
+    'old-mac.txt': 'a\rb\r'
+  };
+  const [whitespace] = found('files.trailing-whitespace', files);
+  assert.equal(whitespace.priority, 'low');
+  assert.deepEqual(whitespace.evidence, [
+    'src/a.js: 2 lines with trailing whitespace, first at line 1',
+    'space.js: 2 lines with trailing whitespace, first at line 2',
+    'singular.txt: 1 line with trailing whitespace, first at line 1',
+    'notes.txt: 2 lines with trailing whitespace, first at line 1'
+  ]);
+  const [newline] = found('files.final-newline', files);
+  assert.equal(newline.priority, 'low');
+  assert.deepEqual(newline.evidence, [
+    'notes.txt: missing final newline',
+    'old-mac.txt: missing final newline'
+  ]);
+  assert.deepEqual(found('files.trailing-whitespace', { 'clean.md': files['clean.md'], 'empty.txt': '' }), []);
+  assert.deepEqual(found('files.final-newline', { 'clean.md': files['clean.md'], 'crlf.txt': files['crlf.txt'], 'empty.txt': '' }), []);
+});
+
+test('whitespace and newline rules respect ignore globs and severity', () => {
+  const files = { 'src/a.js': 'const a = 1; \n', 'vendor/b.js': 'skipped ', 'keep.txt': 'no newline' };
+  const config = parseConfig(JSON.stringify({ ignore: ['vendor/**'], severity: { 'files.trailing-whitespace': 'high' } }));
+  const report = analyze(files, [], undefined, undefined, config);
+  const whitespace = report.findings.find(f => f.id === 'files.trailing-whitespace');
+  assert.equal(whitespace.priority, 'high');
+  assert.deepEqual(whitespace.evidence, ['src/a.js: 1 line with trailing whitespace, first at line 1']);
+  assert.deepEqual(report.findings.find(f => f.id === 'files.final-newline').evidence, ['keep.txt: missing final newline']);
+  const off = analyze(files, [], undefined, undefined, parseConfig(JSON.stringify({
+    severity: { 'files.trailing-whitespace': 'off', 'files.final-newline': 'off' }
+  })));
+  assert.deepEqual(off.findings.filter(f => f.id.startsWith('files.')), []);
+});
+
+test('all file findings are translated in the Workbench', () => {
+  const report = analyze({ 'a.txt': 'a \r\nb\nc' }, [], undefined, undefined, undefined, { sizes: new Map([['b.bin', 6 * MB]]) });
   const translated = localizeReport(report, 'pt-BR');
-  for (const id of ['files.large', 'files.line-endings']) {
+  for (const id of ['files.large', 'files.line-endings', 'files.trailing-whitespace', 'files.final-newline']) {
     const index = report.findings.findIndex(f => f.id === id);
     assert.notEqual(translated.findings[index].title, report.findings[index].title);
     assert.notEqual(translated.findings[index].action, report.findings[index].action);
   }
+});
+
+test('the CLI ignores binary files and ignore globs for whitespace findings', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-whitespace-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, 'note.md'), 'hello \nworld');
+  await writeFile(join(root, 'binary.txt'), Buffer.from([0x61, 0x20, 0x00, 0x62]));
+  await writeFile(join(root, 'image.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  await writeFile(join(root, 'ignored.txt'), 'skip ');
+  await writeFile(join(root, '.reporeliefrc.json'), JSON.stringify({ ignore: ['ignored.txt'] }) + '\n');
+  const report = JSON.parse(execFileSync(process.execPath, [cli, root, '--json'], { encoding: 'utf8' }));
+  const whitespace = report.findings.find(f => f.id === 'files.trailing-whitespace');
+  const newline = report.findings.find(f => f.id === 'files.final-newline');
+  assert.deepEqual(whitespace.evidence, ['note.md: 1 line with trailing whitespace, first at line 1']);
+  assert.deepEqual(newline.evidence, ['note.md: missing final newline']);
 });
 
 test('the CLI reads sizes without contents and skips ignored, LFS and dependency files', async t => {
