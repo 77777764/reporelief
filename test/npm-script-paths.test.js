@@ -79,7 +79,7 @@ test('CLI includes missing npm script paths in the JSON report', async t => {
   await writeFile(join(root, 'package.json'), manifest({ build: 'node scripts/build.js' }) + '\n');
   await writeFile(join(root, '.reporeliefrc.json'), JSON.stringify({
     severity: {
-      'docs.readme': 'off', 'ci.missing': 'off', 'ci.npm-test': 'off', 'ci.npm-lint': 'off', 'ci.npm-build': 'off',
+      'docs.readme': 'off', 'ci.missing': 'off', 'ci.npm-test': 'off', 'ci.npm-lint': 'off', 'ci.npm-build': 'off', 'ci.node-version': 'off',
       'license.missing': 'off', 'community.contributing': 'off', 'community.security': 'off',
       'community.code-of-conduct': 'off', 'size': 'off', 'tests.mapping': 'off'
     }
