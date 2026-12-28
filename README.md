@@ -144,6 +144,9 @@ node bin/reporelief.js /path/to/project > maintenance-plan.md
 # Prepare a GitHub issue body for review
 node bin/reporelief.js /path/to/project --init-checklist > checklist.md
 
+# Print the plan and copy it, ready to paste into an issue or pull request
+node bin/reporelief.js /path/to/project --copy
+
 # Compare committed changes with a base revision (run inside the tool checkout)
 node bin/reporelief.js /path/to/project --changed main
 
@@ -162,6 +165,8 @@ Use `--json` or `--changed` separately for the full report or a change review.
 `--only RULE[,RULE...]` and `--skip RULE[,RULE...]` filter an audit by rule family, for example `docs.link` or `debt`. Both flags accept comma-separated names or can be repeated. Unknown rule names exit with status 1. Filters apply to findings, summaries, health scores, `--fail-on`, `--min-score`, checklists, `--watch`, and every report format. If both flags name the same rule, `--skip` wins. Neither flag can be combined with `--init` or `--fix-links`.
 
 `--output FILE` saves the report as UTF-8 and creates missing parent directories. Use a new path for each report. The CLI prints the destination to stderr.
+
+`--copy` also puts the report on the clipboard, in the chosen format. It uses `pbcopy` on macOS, `clip` on Windows, and `wl-copy`, `xclip` or `xsel` on Linux. The report is still printed or saved as usual, and messages go to stderr. If no clipboard command works, the CLI says so and the exit status stays the same.
 
 `--changed` uses `git diff BASE...HEAD`. It requires the base revision in the target repository and excludes uncommitted changes. A comparison against the current branch produces no changed files.
 
