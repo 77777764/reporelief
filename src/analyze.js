@@ -95,6 +95,57 @@ function countTrailingWhitespace(content, markdown) {
   return { count, first };
 }
 
+// Analyze simple shell commands only. Quoted arguments stay in their segment.
+function scriptPathCandidates(command) {
+  const parts = command.match(/"[^"$`\\\n]*"|'[^'\n]*'|&&|\|\||[;|]|[\w.@%+=:/-]+|[ \t]+|[\s\S]/g) ?? [];
+  let words = [];
+  let adjacent = false;
+  const candidates = new Set();
+  for (const part of [...parts, ';']) {
+    if (/^[ \t]+$/.test(part)) { adjacent = false; continue; }
+    if ([';', '&&', '||', '|'].includes(part)) {
+      const index = words.findIndex(word => !/^[A-Za-z_]\w*=/.test(word));
+      const program = words[index];
+      if (['cd', 'pushd', 'popd', 'source', '.', 'eval'].includes(program)) break;
+      if (program && /^\.\.?\//.test(program)) candidates.add(program);
+      if (['node', 'node.exe', 'nodejs'].includes(program)) {
+        let offset = index + 1;
+        while (['--test', '--no-warnings', '--enable-source-maps'].includes(words[offset])) offset++;
+        if (words[offset] === '--') offset++;
+        const target = words[offset];
+        if (target && !target.startsWith('-') && (target.includes('/') || /\.[\w]+$/.test(target))) {
+          candidates.add(target);
+        }
+      }
+      words = [];
+      adjacent = false;
+    } else if (/^[\w.@%+=:/-]+$/.test(part) || /^("[^"]*"|'[^']*')$/.test(part)) {
+      if (adjacent) return [];
+      adjacent = true;
+      words.push(/^["']/.test(part) ? part.slice(1, -1) : part);
+    } else {
+      // An expansion, redirection, comment or other shell syntax needs a shell parser.
+      return [];
+    }
+  }
+  return [...candidates].filter(path => !/^[~/]|[$`*?{}%\[\]]/.test(path));
+}
+
+// Resolve a script path against the directory of its package.json; null if it leaves the scan root.
+function resolveScriptPath(packagePath, target) {
+  const parts = packagePath.split('/').slice(0, -1);
+  for (const part of target.replaceAll('\\', '/').split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (!parts.length) return null;
+      parts.pop();
+    } else {
+      parts.push(part);
+    }
+  }
+  return parts.join('/');
+}
+
 export function analyze(
   files,
   changed = [],
@@ -150,6 +201,10 @@ export function analyze(
 
   const linkReviews = [];
   const known = new Set(inventory);
+  const knownDirs = new Set();
+  for (const item of known) {
+    for (let i = item.indexOf('/'); i !== -1; i = item.indexOf('/', i + 1)) knownDirs.add(item.slice(0, i));
+  }
   const changedSet = new Set(changed.map(normalizePath).filter(path => !config.ignored(path)));
   const links = [];
   for (const link of missingMarkdownLinks(entries, inventory, { anchors: true, onLink: link => links.push(link) })) {
@@ -304,7 +359,7 @@ export function analyze(
     let manifest;
     try { manifest = JSON.parse(content.replace(/^\uFEFF/, '')); } catch { continue; }
     if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) continue;
-    const scripts = manifest.scripts ?? {};
+    const scripts = manifest.scripts && typeof manifest.scripts === 'object' && !Array.isArray(manifest.scripts) ? manifest.scripts : {};
     const script = name => Object.hasOwn(scripts, name) && typeof scripts[name] === 'string' ? scripts[name].trim() : '';
     const test = script('test');
     if (!test || /^echo\s+(?:"Error: no test specified"|'Error: no test specified'|Error: no test specified)(?:\s*&&\s*exit\s+1)?$/.test(test)) {
@@ -319,6 +374,29 @@ export function analyze(
     if (!script('build')) {
       add(`ci.npm-build:${path}`, 'low', 'Consider an npm build script',
         [path, 'No non-empty npm build script'], 'Document or define the project build command if applicable.', [{ path }]);
+    }
+    const missingTargets = new Map();
+    for (const [name, command] of Object.entries(scripts)) {
+      if (typeof command !== 'string' || !command.trim()) continue;
+      for (const target of scriptPathCandidates(command)) {
+        if (/(?:^|\/)node_modules\//.test(target)) continue;
+        const resolved = resolveScriptPath(path, target);
+        if (!resolved || config.ignored(resolved) || known.has(resolved) || knownDirs.has(resolved) ||
+            ['.js', '.json', '.node'].some(ext => known.has(resolved + ext))) continue;
+        const names = missingTargets.get(resolved) ?? [];
+        names.push(name);
+        missingTargets.set(resolved, names);
+      }
+    }
+    for (const [resolved, names] of missingTargets) {
+      add(
+        `ci.npm-script-path:${path}:${resolved}`,
+        'medium',
+        'Repair a broken npm script path',
+        [path, `${names.map(name => `scripts.${name}`).join(', ')} -> ${resolved}`],
+        'Restore the referenced file or update the script to point at an existing relative path.',
+        [{ path }]
+      );
     }
   }
 
