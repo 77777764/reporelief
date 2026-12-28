@@ -1,4 +1,5 @@
 import { configName, parseConfig } from './config.js';
+import { undocumentedEnvKeys } from './env-keys.js';
 import { fenceProblems } from './markdown-fences.js';
 import { leakedLocalPaths, missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
 import { staleCopyrights, staleVersions } from './stale-text.js';
@@ -297,6 +298,17 @@ export function analyze(
       [`${path}:${line}: ${found} -> ${version}`],
       'Use the version from package.json, or leave the version out so the example does not go stale.',
       [{ path, line }]
+    );
+  }
+
+  for (const { path, missing } of undocumentedEnvKeys(entries, sources)) {
+    add(
+      `docs.env-example:${path}`,
+      'low',
+      'Document environment variables in .env.example',
+      missing.map(item => `${item.path}:${item.line}: ${item.key} is not in ${path}`),
+      'Add each variable with an empty or example value, never a real secret. Comment out the optional ones.',
+      missing.map(item => ({ path: item.path, line: item.line }))
     );
   }
 

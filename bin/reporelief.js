@@ -217,7 +217,8 @@ function toChecklist({ findings }) {
   return sections.length ? sections.join('\n\n') + '\n' : '';
 }
 
-const skipped = (path, name) => ignored.has(name) || config.ignored(path) || /^\.env(?:\.|$)/.test(name);
+// .env.example documents variable names. Files with real values are never read.
+const skipped = (path, name) => ignored.has(name) || config.ignored(path) || /^\.env(?:\.(?!example$)|$)/.test(name);
 
 async function walk(relative = '', scope = null) {
   for (const entry of await readdir(join(root, relative), { withFileTypes: true })) {
