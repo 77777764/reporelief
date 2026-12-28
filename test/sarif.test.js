@@ -10,7 +10,7 @@ import { parseConfig } from '../src/config.js';
 import { toSarif } from '../src/sarif.js';
 
 const cli = fileURLToPath(new URL('../bin/reporelief.js', import.meta.url));
-const readme = 'Setup, testing and usage';
+const readme = 'Setup, testing and usage\n';
 const ready = {
   'README.md': readme, LICENSE: '',
   'CONTRIBUTING.md': '', 'SECURITY.md': '', 'CODE_OF_CONDUCT.md': '',

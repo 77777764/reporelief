@@ -56,6 +56,8 @@
         "tests.mapping": { "$ref": "#/$defs/level" },
         "files.large": { "$ref": "#/$defs/level" },
         "files.line-endings": { "$ref": "#/$defs/level" },
+        "files.trailing-whitespace": { "$ref": "#/$defs/level" },
+        "files.final-newline": { "$ref": "#/$defs/level" },
         "size": { "$ref": "#/$defs/level" },
         "debt": { "$ref": "#/$defs/level" }
       },
