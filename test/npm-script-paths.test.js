@@ -88,3 +88,19 @@ test('CLI includes missing npm script paths in the JSON report', async t => {
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).findings.map(finding => finding.id), ['ci.npm-script-path:package.json:scripts/build.js']);
 });
+
+test('only executable targets in a known working directory produce findings', () => {
+  assert.deepEqual(pathFindings({
+    'package.json': manifest({
+      message: 'echo ./example.js',
+      args: 'node scripts/build.js ./out.json',
+      quoted: 'echo "example && node missing.js"',
+      cd: 'cd scripts && node build.js',
+      eval: 'node -e "console.log(1)" ./label.json',
+      ignored: 'node generated/entry.js',
+      extension: 'node scripts/build'
+    }),
+    'scripts/build.js': '',
+    '.reporeliefrc.json': JSON.stringify({ ignore: ['generated'] })
+  }), []);
+});

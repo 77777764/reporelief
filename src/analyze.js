@@ -95,62 +95,40 @@ function countTrailingWhitespace(content, markdown) {
   return { count, first };
 }
 
-// Read the tokens of one shell command segment, keeping quoted arguments whole.
-function shellTokens(command) {
-  const tokens = [];
-  const pattern = /"((?:\\.|[^"\\])*)"|'([^']*)'|`([^`]*)`|(\S+)/g;
-  let match;
-  while ((match = pattern.exec(command))) {
-    tokens.push(match[1] ?? match[2] ?? match[3] ?? match[4]);
-  }
-  return tokens;
-}
-
-// Node options that take the next token as their value rather than a script path.
-const nodeValueFlags = new Set([
-  '-e', '--eval', '-p', '--print', '-r', '--require', '--import', '--loader',
-  '--experimental-loader', '--env-file', '--env-file-if-exists', '--input-type',
-  '--conditions', '-C', '--test-reporter', '--test-reporter-destination',
-  '--test-name-pattern', '--test-skip-pattern', '--inspect-port', '--title',
-  '--redirect-warnings', '--diagnostic-dir', '--openssl-config', '--icu-data-dir'
-]);
-
-function looksLikeScriptPath(token) {
-  if (!token || token.startsWith('-') || token.startsWith('/') || token.startsWith('~')) return false;
-  if (/[\s"'`$*?{}%()\[\]]/.test(token)) return false;
-  return /^\.\.?\//.test(token) || token.includes('/') || /\.(?:[cm]?[jt]sx?|json|sh|bash|py|rb|pl|php|go|rs)$/i.test(token);
-}
-
-// Local relative paths referenced directly by an npm script command.
+// Analyze simple shell commands only. Quoted arguments stay in their segment.
 function scriptPathCandidates(command) {
-  const candidates = [];
-  for (const segment of String(command).split(/&&|\|\||[;|&]/)) {
-    const tokens = shellTokens(segment.trim());
-    let afterNode = false;
-    let skipNext = false;
-    for (const token of tokens) {
-      if (skipNext) { skipNext = false; continue; }
-      if (!token || /^[A-Za-z_][A-Za-z0-9_]*=/.test(token)) continue;
-      if (afterNode) {
-        if (token === '--') continue;
-        if (token.startsWith('-')) {
-          if (nodeValueFlags.has(token)) skipNext = true;
-          continue;
+  const parts = command.match(/"[^"$`\\\n]*"|'[^'\n]*'|&&|\|\||[;|]|[\w.@%+=:/-]+|[ \t]+|[\s\S]/g) ?? [];
+  let words = [];
+  let adjacent = false;
+  const candidates = new Set();
+  for (const part of [...parts, ';']) {
+    if (/^[ \t]+$/.test(part)) { adjacent = false; continue; }
+    if ([';', '&&', '||', '|'].includes(part)) {
+      const index = words.findIndex(word => !/^[A-Za-z_]\w*=/.test(word));
+      const program = words[index];
+      if (['cd', 'pushd', 'popd', 'source', '.', 'eval'].includes(program)) break;
+      if (program && /^\.\.?\//.test(program)) candidates.add(program);
+      if (['node', 'node.exe', 'nodejs'].includes(program)) {
+        let offset = index + 1;
+        while (['--test', '--no-warnings', '--enable-source-maps'].includes(words[offset])) offset++;
+        if (words[offset] === '--') offset++;
+        const target = words[offset];
+        if (target && !target.startsWith('-') && (target.includes('/') || /\.[\w]+$/.test(target))) {
+          candidates.add(target);
         }
-        if (looksLikeScriptPath(token)) {
-          candidates.push(token);
-          afterNode = false;
-        }
-        continue;
       }
-      if (token === 'node' || token === 'node.exe' || token === 'nodejs') {
-        afterNode = true;
-        continue;
-      }
-      if (/^\.\.?\//.test(token) && looksLikeScriptPath(token)) candidates.push(token);
+      words = [];
+      adjacent = false;
+    } else if (/^[\w.@%+=:/-]+$/.test(part) || /^("[^"]*"|'[^']*')$/.test(part)) {
+      if (adjacent) return [];
+      adjacent = true;
+      words.push(/^["']/.test(part) ? part.slice(1, -1) : part);
+    } else {
+      // An expansion, redirection, comment or other shell syntax needs a shell parser.
+      return [];
     }
   }
-  return candidates;
+  return [...candidates].filter(path => !/^[~/]|[$`*?{}%\[\]]/.test(path));
 }
 
 // Resolve a script path against the directory of its package.json; null if it leaves the scan root.
@@ -403,7 +381,8 @@ export function analyze(
       for (const target of scriptPathCandidates(command)) {
         if (/(?:^|\/)node_modules\//.test(target)) continue;
         const resolved = resolveScriptPath(path, target);
-        if (!resolved || known.has(resolved) || knownDirs.has(resolved)) continue;
+        if (!resolved || config.ignored(resolved) || known.has(resolved) || knownDirs.has(resolved) ||
+            ['.js', '.json', '.node'].some(ext => known.has(resolved + ext))) continue;
         const names = missingTargets.get(resolved) ?? [];
         names.push(name);
         missingTargets.set(resolved, names);
