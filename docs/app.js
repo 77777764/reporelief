@@ -174,7 +174,7 @@ $('folder').addEventListener('change', async event => {
     }
     for (const [file, path] of retained) {
       if (currentRequest !== requestId) return;
-      if (/(?:^|\/)(?:node_modules|\.git|dist|vendor|build|coverage|\.venv)(?:\/|$)|(?:^|\/)\.env(?:\.|$)/.test(path)) continue;
+      if (/(?:^|\/)(?:node_modules|\.git|dist|vendor|build|coverage|\.venv)(?:\/|$)|(?:^|\/)\.env(?:\.(?!example$)|$)/.test(path)) continue;
       availablePaths.push(path);
       sizes.set(path, file.size);
       if (file.size > 512000) continue;
