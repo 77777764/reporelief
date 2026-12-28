@@ -98,8 +98,8 @@ test('CLI combines configuration with rename review, formats and thresholds', as
       '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
   };
-  await writeFile(join(root, 'README.md'), '# Setup usage testing\n[page](old.md)');
-  await writeFile(join(root, 'old.md'), '# Unique page');
+  await writeFile(join(root, 'README.md'), '# Setup usage testing\n[page](old.md)\n');
+  await writeFile(join(root, 'old.md'), '# Unique page\n');
   git('init', '-q');
   git('add', '.');
   git('commit', '-qm', 'before');
@@ -108,7 +108,7 @@ test('CLI combines configuration with rename review, formats and thresholds', as
 
   const run = (...args) => spawnSync(process.execPath, [cli, root, '--changed', 'HEAD~1', ...args], { cwd: root, encoding: 'utf8' });
   const levels = { 'ci.missing': 'off', 'license.missing': 'off', 'docs.link': 'high', 'community.contributing': 'off', 'community.security': 'off', 'community.code-of-conduct': 'off' };
-  await writeFile(join(root, name), JSON.stringify({ severity: levels }));
+  await writeFile(join(root, name), JSON.stringify({ severity: levels }) + '\n');
   const result = run('--format', 'json', '--fail-on', 'high');
   assert.equal(result.status, 2, result.stderr);
   const report = JSON.parse(result.stdout);
@@ -117,19 +117,19 @@ test('CLI combines configuration with rename review, formats and thresholds', as
   assert.match(report.findings[0].action, /Git rename suggestion: new\.md/);
   assert.match(report.changePlan.checklist.join('\n'), /Git rename suggestion: new\.md/);
 
-  await writeFile(join(root, 'alternate.json'), JSON.stringify({ severity: { ...levels, 'docs.link': 'off' } }));
+  await writeFile(join(root, 'alternate.json'), JSON.stringify({ severity: { ...levels, 'docs.link': 'off' } }) + '\n');
   const off = run('--config', 'alternate.json', '--format', 'table', '--fail-on', 'low');
   assert.equal(off.status, 0, off.stderr);
   assert.match(off.stdout, /No findings/);
   assert.doesNotMatch(off.stdout, /Git rename suggestion:/);
 
-  await writeFile(join(root, name), JSON.stringify({ severity: levels, ignore: ['new.md'] }));
+  await writeFile(join(root, name), JSON.stringify({ severity: levels, ignore: ['new.md'] }) + '\n');
   const hidden = run('--json');
   assert.equal(hidden.status, 0, hidden.stderr);
   assert.deepEqual(JSON.parse(hidden.stdout).changePlan.changed, []);
   assert.doesNotMatch(hidden.stdout, /Git rename suggestion:/);
 
-  await writeFile(join(root, name), JSON.stringify({ severity: levels, ignore: ['old.md'] }));
+  await writeFile(join(root, name), JSON.stringify({ severity: levels, ignore: ['old.md'] }) + '\n');
   const oldHidden = run('--json');
   assert.equal(oldHidden.status, 0, oldHidden.stderr);
   assert.equal(JSON.parse(oldHidden.stdout).findings.length, 0);

@@ -7,7 +7,7 @@ test('empty repository reports evidence and actionable basics', () => {
  assert.match(toMarkdown(report), /No root README/);
 });
 test('recognizes setup, CI, license and matching test names', () => {
- const report = analyze({'README.md':'Setup Usage Testing', 'LICENSE':'MIT', 'CONTRIBUTING.md':'', 'SECURITY.md':'', 'CODE_OF_CONDUCT.md':'', '.github/workflows/ci.yml':'name: CI', 'src/cart.js':'export const total = 1;', 'test/cart.test.js':'test()'}, ['src/cart.js']);
+ const report = analyze({'README.md':'Setup Usage Testing\n', 'LICENSE':'MIT\n', 'CONTRIBUTING.md':'', 'SECURITY.md':'', 'CODE_OF_CONDUCT.md':'', '.github/workflows/ci.yml':'name: CI\n', 'src/cart.js':'export const total = 1;\n', 'test/cart.test.js':'test()\n'}, ['src/cart.js']);
  assert.equal(report.findings.length, 0);
  assert.deepEqual(report.changePlan.relatedTests, ['test/cart.test.js']);
 });

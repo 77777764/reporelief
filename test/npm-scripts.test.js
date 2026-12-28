@@ -60,8 +60,8 @@ test('monorepo findings retain package paths, obey ignore rules and share browse
 test('CLI includes npm findings in JSON and --fail-on without executing scripts', async () => {
   const root = await mkdtemp(join(tmpdir(), 'reporelief-npm-'));
   try {
-    await writeFile(join(root, 'package.json'), manifest({ test: 'echo "Error: no test specified" && exit 1', build: 'tsc' }));
-    await writeFile(join(root, '.reporeliefrc.json'), JSON.stringify({ severity: { 'docs.readme': 'off', 'ci.missing': 'off', 'license.missing': 'off', 'community.contributing': 'off', 'community.security': 'off', 'community.code-of-conduct': 'off' } }));
+    await writeFile(join(root, 'package.json'), manifest({ test: 'echo "Error: no test specified" && exit 1', build: 'tsc' }) + '\n');
+    await writeFile(join(root, '.reporeliefrc.json'), JSON.stringify({ severity: { 'docs.readme': 'off', 'ci.missing': 'off', 'license.missing': 'off', 'community.contributing': 'off', 'community.security': 'off', 'community.code-of-conduct': 'off' } }) + '\n');
     const result = spawnSync(process.execPath, [fileURLToPath(new URL('../bin/reporelief.js', import.meta.url)), root, '--json', '--fail-on', 'medium'], { encoding: 'utf8' });
     assert.equal(result.status, 2, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout).findings.map(item => item.id), ['ci.npm-test:package.json', 'ci.npm-lint:package.json']);

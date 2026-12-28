@@ -63,7 +63,7 @@ test('--min-score fails below the threshold and follows the configured severity'
   try {
     await mkdir(join(root, '.github/workflows'), { recursive: true });
     await writeFile(join(root, '.github/workflows/ci.yml'), '');
-    await writeFile(join(root, 'README.md'), 'Setup, testing and usage');
+    await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n');
     for (const name of ['CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md']) await writeFile(join(root, name), '');
     // Only the license is missing, which costs 5 points.
     assert.equal(run(root, '--min-score', '95').status, 0);
@@ -72,9 +72,9 @@ test('--min-score fails below the threshold and follows the configured severity'
     assert.match(failed.stderr, /Health score 95\/100 \(A\) is below the minimum of 96\./);
     assert.doesNotThrow(() => JSON.parse(failed.stdout));
 
-    await writeFile(join(root, '.reporeliefrc.json'), JSON.stringify({ severity: { 'license.missing': 'off' } }));
+    await writeFile(join(root, '.reporeliefrc.json'), JSON.stringify({ severity: { 'license.missing': 'off' } }) + '\n');
     assert.equal(run(root, '--min-score', '100').status, 0);
-    await writeFile(join(root, '.reporeliefrc.json'), JSON.stringify({ severity: { 'license.missing': 'high' } }));
+    await writeFile(join(root, '.reporeliefrc.json'), JSON.stringify({ severity: { 'license.missing': 'high' } }) + '\n');
     assert.equal(run(root, '--min-score', '86').status, 2);
     assert.equal(run(root, '--min-score', '85').status, 0);
   } finally { await rm(root, { recursive: true, force: true }); }

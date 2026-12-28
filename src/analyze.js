@@ -73,6 +73,28 @@ function countLineEndings(content) {
   return { crlf, lf };
 }
 
+// Count non-empty lines ending in spaces or tabs, and the first line number.
+function countTrailingWhitespace(content, markdown) {
+  let count = 0, first = 0, line = 1;
+  for (let start = 0; start < content.length; line++) {
+    const end = content.indexOf('\n', start);
+    const stop = end === -1 ? content.length : end;
+    let last = stop;
+    if (end !== -1 && last > start && content[last - 1] === '\r') last--;
+    let i = last;
+    while (i > start && (content[i - 1] === ' ' || content[i - 1] === '\t')) i--;
+    // Two trailing spaces after text encode a Markdown hard line break.
+    const hardBreak = markdown && i > start && last - i >= 2 && /^ +$/.test(content.slice(i, last));
+    if (i < last && !hardBreak) {
+      count++;
+      if (!first) first = line;
+    }
+    if (end === -1) break;
+    start = end + 1;
+  }
+  return { count, first };
+}
+
 export function analyze(
   files,
   changed = [],
@@ -365,6 +387,36 @@ export function analyze(
         mixed.map(({ path }) => ({ path }))
       );
     }
+  }
+
+  const trailingWhitespace = [];
+  const missingFinalNewline = [];
+  for (const [path, content] of entries) {
+    if (!content) continue;
+    if (!content.endsWith('\n')) missingFinalNewline.push(path);
+    const { count, first } = countTrailingWhitespace(content, /\.(?:md|markdown)$/i.test(path));
+    if (count) trailingWhitespace.push({ path, count, first });
+  }
+  if (trailingWhitespace.length) {
+    add(
+      'files.trailing-whitespace',
+      'low',
+      'Trim trailing whitespace from text files',
+      trailingWhitespace.map(({ path, count, first }) =>
+        `${path}: ${count} ${count === 1 ? 'line' : 'lines'} with trailing whitespace, first at line ${first}`),
+      'Remove spaces and tabs at the end of these lines. Many editors can trim trailing whitespace on save.',
+      trailingWhitespace.map(({ path, first }) => ({ path, line: first }))
+    );
+  }
+  if (missingFinalNewline.length) {
+    add(
+      'files.final-newline',
+      'low',
+      'Add a missing final newline to text files',
+      missingFinalNewline.map(path => `${path}: missing final newline`),
+      'End each file with a newline character so tools and diffs handle it consistently.',
+      missingFinalNewline.map(path => ({ path }))
+    );
   }
 
   for (const [path, content] of sources) {

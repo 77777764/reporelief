@@ -27,9 +27,9 @@ test('checklist groups actionable evidence by priority in a stable order', async
   const root = await mkdtemp(join(tmpdir(), 'reporelief-'));
   try {
     await mkdir(join(root, 'src'));
-    await writeFile(join(root, 'src/z.js'), '// TODO: simplify');
+    await writeFile(join(root, 'src/z.js'), '// TODO: simplify\n');
     await writeFile(join(root, 'src/a.js'), '');
-    await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n[guide](guide.md)');
+    await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n[guide](guide.md)\n');
     await writeFile(join(root, 'LICENSE'), '');
     for (const name of ['CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md']) await writeFile(join(root, name), '');
 
@@ -60,9 +60,9 @@ test('checklist skips empty groups and keeps each finding on a single task line'
     await writeFile(join(root, '.github/workflows/ci.yml'), '');
     await writeFile(join(root, 'LICENSE'), '');
     for (const name of ['CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md']) await writeFile(join(root, name), '');
-    await writeFile(join(root, 'README.md'), 'Setup, testing and usage');
+    await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n');
     assert.equal(run(root, '--init-checklist'), '');
-    await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n[guide](a%0A%60b.md)');
+    await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n[guide](a%0A%60b.md)\n');
     const output = run(root, '--init-checklist');
     assert.match(output, /^## Medium priority\n\n- \[ \] `` README.md:2: a%0A%60b.md -> a `b.md ``: Restore [^\n]+\n$/);
   } finally { await rm(root, { recursive: true, force: true }); }

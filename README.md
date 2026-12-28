@@ -33,6 +33,7 @@ RepoRelief turns visible repository signals into a prioritized queue with file-l
 | “Are these years and versions still right?” | Finds copyright ranges that ended in an earlier year and install examples that name an old version |
 | “Where should I add tests?” | Flags modules without matching test filenames |
 | “Why is this clone so slow?” | Lists unusually large files, and files with mixed line endings when no rule prevents them |
+| “Why is this diff noisy?” | Finds trailing whitespace and missing final newlines in text files |
 | “I'm afraid to touch this file” | Highlights large modules and suggests characterization tests |
 | “What do I review?” | Builds a change checklist and lists matching tests from a Git diff |
 | “Checks only run on my machine” | Detects missing GitHub Actions workflows and gaps in declared npm scripts |
@@ -62,7 +63,7 @@ Code blocks that are never closed (`docs.fence`) and `json` blocks with a syntax
 
 A copyright range such as `2021-2024` is a low-priority finding (`docs.copyright`) when it ended before the current year and nothing newer is in the same root license, notice or README file. Single years and `2021-present` are left alone. `docs.version` compares exact versions in Markdown with the scanned `package.json` files: `name@1.2.3` in install commands and CDN links, and static shields.io version badges in the README next to the `package.json`. Ranges, tags, changelogs and migration guides are skipped, and so are packages whose own version is a pre-release. Nothing is looked up online. Set either rule to `off` in `.reporeliefrc.json` to disable it.
 
-Files above 5 MB are a low-priority finding (`files.large`). Set `maxFileSizeMB` in `.reporeliefrc.json` to change the limit. The CLI leaves out files that Git ignores or that `.gitattributes` tracks with Git LFS; the browser cannot check either. `files.line-endings` lists text files that contain both CRLF and LF endings, unless the root has a `.gitattributes` or an `.editorconfig`. The contents of those two files are not checked, and different endings in different files are not reported.
+Files above 5 MB are a low-priority finding (`files.large`). Set `maxFileSizeMB` in `.reporeliefrc.json` to change the limit. The CLI leaves out files that Git ignores or that `.gitattributes` tracks with Git LFS; the browser cannot check either. `files.line-endings` lists text files that contain both CRLF and LF endings, unless the root has a `.gitattributes` or an `.editorconfig`. The contents of those two files are not checked, and different endings in different files are not reported. `files.trailing-whitespace` lists text files with spaces or tabs at the end of one or more lines, with the first matching line. `files.final-newline` lists non-empty text files that do not end with a newline. Both rules respect `ignore` and `severity` in `.reporeliefrc.json`; binary files are skipped by both the CLI and the Workbench.
 
 ## Quick start
 

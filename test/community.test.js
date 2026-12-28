@@ -51,7 +51,7 @@ test('CLI sees root and .github files and applies config thresholds', async t =>
   await mkdir(join(root, 'CODE_OF_CONDUCT.md'));
   await writeFile(join(root, '.reporeliefrc.json'), JSON.stringify({
     severity: { [ids[2]]: 'high', 'ci.missing': 'off', 'docs.readme': 'off', 'license.missing': 'off' }
-  }));
+  }) + '\n');
   const args = [fileURLToPath(new URL('../bin/reporelief.js', import.meta.url)), root, '--json', '--fail-on', 'high'];
   const result = spawnSync(process.execPath, args, { encoding: 'utf8' });
   assert.equal(result.status, 2, result.stderr);
