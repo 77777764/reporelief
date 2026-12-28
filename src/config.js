@@ -1,7 +1,7 @@
 export const configName = '.reporeliefrc.json';
 export const maxConfigBytes = 512000;
 
-const rules = ['docs.readme', 'docs.setup', 'docs.testing', 'docs.usage', 'docs.link', 'docs.anchor', 'docs.orphan', 'docs.local-paths', 'docs.fence', 'docs.json', 'docs.copyright', 'docs.version', 'ci.missing', 'ci.npm-test', 'ci.npm-lint', 'ci.npm-build', 'license.missing', 'community.contributing', 'community.security', 'community.code-of-conduct', 'tests.mapping', 'files.large', 'files.line-endings', 'size', 'debt'];
+export const ruleIds = ['docs.readme', 'docs.setup', 'docs.testing', 'docs.usage', 'docs.link', 'docs.anchor', 'docs.orphan', 'docs.local-paths', 'docs.fence', 'docs.json', 'docs.copyright', 'docs.version', 'ci.missing', 'ci.npm-test', 'ci.npm-lint', 'ci.npm-build', 'license.missing', 'community.contributing', 'community.security', 'community.code-of-conduct', 'tests.mapping', 'files.large', 'files.line-endings', 'size', 'debt'];
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = message => { throw new Error(message); };
 const relative = value => typeof value === 'string' && value.length > 0 &&
@@ -59,7 +59,7 @@ export function parseConfig(text) {
   if (!Array.isArray(testPatterns)) fail('testPatterns must be an array of source/test mappings');
   if (typeof maxFileSizeMB !== 'number' || !(maxFileSizeMB > 0)) fail('maxFileSizeMB must be a number above 0');
   if (!object(severity) || Object.entries(severity).some(([id, level]) =>
-    !rules.includes(id) || !['off', 'low', 'medium', 'high'].includes(level))) fail('invalid rule or level in severity');
+    !ruleIds.includes(id) || !['off', 'low', 'medium', 'high'].includes(level))) fail('invalid rule or level in severity');
 
   const ignores = ignore.map(glob => glob.split('/'));
   const mappings = testPatterns.map(mapping => {

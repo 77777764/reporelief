@@ -187,3 +187,116 @@ test('--init --force refuses a symbolic-link config destination', { skip: proces
     assert.equal(await readFile(original, 'utf8'), '{"ignore":["fixtures"]}');
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test('--only and --skip filter single and multiple rule families', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-'));
+  try {
+    await mkdir(join(root, 'src'));
+    await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n[guide](missing.md)');
+    await writeFile(join(root, 'src/a.js'), '// TODO: simplify');
+    await writeFile(join(root, 'src/a.test.js'), '');
+    const json = (...args) => {
+      const result = spawnSync(process.execPath, [fileURLToPath(cli), root, '--json', ...args], { encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      return JSON.parse(result.stdout);
+    };
+    const ids = report => report.findings.map(finding => finding.id.split(':', 1)[0]);
+
+    const single = json('--only', 'debt');
+    assert.deepEqual(ids(single), ['debt']);
+    assert.equal(single.summary.findings, 1);
+
+    const skipped = json('--skip', 'debt');
+    assert.ok(!ids(skipped).includes('debt'));
+    assert.ok(ids(skipped).includes('docs.link'));
+    assert.equal(skipped.summary.findings, skipped.findings.length);
+
+    const comma = json('--only', 'docs.link,debt');
+    const repeated = json('--only', 'docs.link', '--only', 'debt');
+    assert.deepEqual(new Set(ids(comma)), new Set(['docs.link', 'debt']));
+    assert.deepEqual(repeated.findings, comma.findings);
+    assert.equal(comma.summary.findings, 2);
+
+    const skipComma = json('--skip', 'docs.link,debt');
+    const skipRepeated = json('--skip', 'docs.link', '--skip', 'debt');
+    assert.deepEqual(skipRepeated.findings, skipComma.findings);
+    assert.ok(!ids(skipComma).includes('docs.link'));
+    assert.ok(!ids(skipComma).includes('debt'));
+    assert.ok(ids(skipComma).includes('ci.missing'));
+
+    const overlap = json('--only', 'docs.link,debt', '--skip', 'debt');
+    assert.deepEqual(ids(overlap), ['docs.link']);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('--only and --skip reject unknown or empty rule IDs before scanning', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-'));
+  try {
+    for (const [args, pattern] of [
+      [['--only', 'docs.unknown'], /Unknown rule.*docs\.unknown/],
+      [['--skip', 'unknown'], /Unknown rule.*unknown/],
+      [['--only', 'docs.link,unknown'], /Unknown rule.*unknown/],
+      [['--only', ''], /requires at least one rule/],
+      [['--skip', 'docs.link,'], /requires at least one rule/],
+      [['--init', '--only', 'debt'], /--only and --init cannot be used together/],
+      [['--fix-links', '--skip', 'debt'], /--skip and --fix-links cannot be used together/]
+    ]) {
+      const result = spawnSync(process.execPath, [fileURLToPath(cli), root, ...args], { encoding: 'utf8' });
+      assert.equal(result.status, 1, args.join(' '));
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, pattern);
+    }
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('rule filters apply to every report format, checklists, scores and thresholds', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-'));
+  try {
+    await mkdir(join(root, 'src'));
+    await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n[guide](missing.md)');
+    await writeFile(join(root, 'src/a.js'), '// TODO: simplify');
+    await writeFile(join(root, 'src/a.test.js'), '');
+    const filters = ['--only', 'docs.link,debt'];
+    const runFiltered = (...args) => spawnSync(process.execPath, [fileURLToPath(cli), root, ...filters, ...args], { encoding: 'utf8' });
+
+    const json = JSON.parse(runFiltered('--json', '--score').stdout);
+    assert.deepEqual(new Set(json.findings.map(finding => finding.id.split(':', 1)[0])), new Set(['docs.link', 'debt']));
+    assert.equal(json.summary.findings, 2);
+    assert.equal(json.score.value, 94);
+
+    const markdown = runFiltered();
+    assert.equal(markdown.status, 0, markdown.stderr);
+    assert.match(markdown.stdout, /Repair a missing local Markdown target/);
+    assert.match(markdown.stdout, /Triage maintenance markers/);
+    assert.doesNotMatch(markdown.stdout, /Make checks repeatable|Clarify reuse permissions/);
+
+    const table = runFiltered('--format', 'table');
+    assert.equal(table.status, 0, table.stderr);
+    assert.match(table.stdout, /Repair a missing local Markdown target/);
+    assert.doesNotMatch(table.stdout, /Make checks repeatable|Clarify reuse permissions/);
+
+    const checklist = runFiltered('--init-checklist');
+    assert.equal(checklist.status, 0, checklist.stderr);
+    assert.match(checklist.stdout, /missing\.md/);
+    assert.match(checklist.stdout, /src\/a\.js:1/);
+    assert.doesNotMatch(checklist.stdout, /GitHub Actions workflow|license/);
+
+    const sarif = JSON.parse(runFiltered('--format', 'sarif').stdout);
+    assert.deepEqual(new Set(sarif.runs[0].tool.driver.rules.map(rule => rule.id)), new Set(['docs.link', 'debt']));
+    assert.deepEqual(new Set(sarif.runs[0].results.map(result => result.ruleId)), new Set(['docs.link', 'debt']));
+
+    const html = runFiltered('--format', 'html');
+    assert.equal(html.status, 0, html.stderr);
+    assert.match(html.stdout, /Repair a missing local Markdown target/);
+    assert.match(html.stdout, /Triage maintenance markers/);
+    assert.doesNotMatch(html.stdout, /Make checks repeatable|Clarify reuse permissions/);
+
+    // The fixture has a high-priority CI finding; excluding it makes the high threshold pass.
+    const fullFail = spawnSync(process.execPath, [fileURLToPath(cli), root, '--json', '--fail-on', 'high'], { encoding: 'utf8' });
+    assert.equal(fullFail.status, 2, fullFail.stderr);
+    const filteredPass = runFiltered('--json', '--fail-on', 'high');
+    assert.equal(filteredPass.status, 0, filteredPass.stderr);
+    assert.equal(runFiltered('--json', '--min-score', '95').status, 2);
+    assert.equal(runFiltered('--json', '--min-score', '94').status, 0);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

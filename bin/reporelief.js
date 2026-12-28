@@ -3,7 +3,7 @@ import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, w
 import { basename, dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile, execFileSync } from 'node:child_process';
-import { configName, maxConfigBytes, parseConfig } from '../src/config.js';
+import { configName, maxConfigBytes, parseConfig, ruleIds } from '../src/config.js';
 import { analyze, toMarkdown } from '../src/analyze.js';
 import { toSarif } from '../src/sarif.js';
 import { toHtml } from '../src/html.js';
@@ -39,7 +39,9 @@ try {
       'fix-links': { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       write: { type: 'boolean' },
-      watch: { type: 'boolean' }
+      watch: { type: 'boolean' },
+      only: { type: 'string', multiple: true },
+      skip: { type: 'string', multiple: true }
     }
   });
 } catch (error) {
@@ -49,6 +51,7 @@ const { values, positionals } = parsed;
 if (values.help) {
   console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif|html] [--changed BASE | --diff-only]
                    [--fail-on high|medium|low] [--score] [--min-score 0-100]
+                   [--only RULE[,RULE...]] [--skip RULE[,RULE...]]
                    [--json] [--config PATH] [--output FILE]
        reporelief [directory] --watch [--format table|markdown] [--changed BASE | --diff-only] [--score] [--config PATH]
        reporelief [directory] --init-checklist [--config PATH] [--output FILE]
@@ -62,6 +65,7 @@ Default output is Markdown. --json aliases --format json.
 --diff-only scans staged and unstaged tracked files using their working-tree contents.
 --score adds a 0-100 health score with a grade from A to F to the report.
 --min-score exits 2 when the health score is lower.
+--only runs only the listed rule families; --skip leaves them out. Repeat the flag or separate names with commas. Unknown rule names exit 1.
 --init-checklist prints Markdown tasks grouped by priority.
 --init writes a starter config and refuses to replace one unless --force is given.
 --watch audits again after a file changes and stops with Ctrl+C. Ignored directories are not watched.
@@ -69,16 +73,31 @@ Default output is Markdown. --json aliases --format json.
 Test matching is a filename heuristic. Coverage is never measured.`);
   process.exit(0);
 }
+function parseRules(flag, groups) {
+  const selected = [];
+  for (const group of groups ?? []) {
+    if (!group.trim()) usageError(`--${flag} requires at least one rule`);
+    for (const part of group.split(',')) {
+      const rule = part.trim();
+      if (!rule) usageError(`--${flag} requires at least one rule`);
+      if (!ruleIds.includes(rule)) usageError(`Unknown rule in --${flag}: ${rule}. Supported rules: ${ruleIds.join(', ')}`);
+      if (!selected.includes(rule)) selected.push(rule);
+    }
+  }
+  return selected;
+}
+const onlyRules = parseRules('only', values.only);
+const skipRules = parseRules('skip', values.skip);
 const checklist = values['init-checklist'];
 if (values['diff-only'] && values.changed !== undefined) usageError('--diff-only and --changed cannot be used together.');
 if (values.init) {
-  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'fix-links', 'dry-run', 'write', 'output']) {
+  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'fix-links', 'dry-run', 'write', 'output', 'only', 'skip']) {
     if (key in values) usageError('--' + key + ' and --init cannot be used together.');
   }
 } else if (values.force) usageError('--force requires --init.');
 const fixLinks = values['fix-links'];
 if (fixLinks) {
-  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'output']) {
+  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'output', 'only', 'skip']) {
     if (key in values) usageError('--' + key + ' and --fix-links cannot be used together.');
   }
   if (values.write && values['dry-run']) usageError('--dry-run and --write cannot be used together.');
@@ -151,6 +170,17 @@ async function loadConfig(path, explicit) {
     if (!explicit && error.code === 'ENOENT') return parseConfig();
     throw new Error(`${path}: ${error.message}`);
   }
+}
+
+// Treat CLI filters like temporary severity overrides so findings, thresholds,
+// checklists, scoring and every report format see the same rule set.
+function withRuleFilters(config) {
+  if (!onlyRules.length && !skipRules.length) return config;
+  const severity = { ...config.severity };
+  for (const rule of ruleIds) {
+    if ((onlyRules.length && !onlyRules.includes(rule)) || skipRules.includes(rule)) severity[rule] = 'off';
+  }
+  return { ...config, severity };
 }
 const ignored = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', 'coverage', '.next', '.venv', '__pycache__']);
 const files = {};
@@ -244,6 +274,8 @@ async function watchAudits() {
   if (values['diff-only']) args.push('--diff-only');
   if (values.score) args.push('--score');
   if (values.config !== undefined) args.push('--config', configPath);
+  for (const rule of onlyRules) args.push('--only', rule);
+  for (const rule of skipRules) args.push('--skip', rule);
 
   let child;
   let stopped = false;
@@ -375,7 +407,7 @@ try {
     if (values.config !== undefined) await loadConfig(resolve(values.config), true);
     await watchAudits();
   } else {
-    config = await loadConfig(values.config === undefined ? join(root, configName) : resolve(values.config), values.config !== undefined);
+    config = withRuleFilters(await loadConfig(values.config === undefined ? join(root, configName) : resolve(values.config), values.config !== undefined));
     const scope = values['diff-only'] ? readWorkingTreeChanges() : null;
     if (values['diff-only'] && scope === null) {
       console.error('RepoRelief: --diff-only used outside a Git repository; auditing all files.');
