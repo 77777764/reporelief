@@ -9,6 +9,7 @@ import { toSarif } from '../src/sarif.js';
 import { toHtml } from '../src/html.js';
 import { healthScore, scoreSummary } from '../src/score.js';
 import { watchDirectories } from '../src/watch.js';
+import { copyText } from '../src/clipboard.js';
 import { suggestLinkFixes, unifiedDiff, writeLinkFix } from '../src/fix-links.js';
 import { parseArgs } from 'node:util';
 
@@ -36,6 +37,7 @@ try {
       force: { type: 'boolean' },
       config: { type: 'string' },
       output: { type: 'string' },
+      copy: { type: 'boolean' },
       'fix-links': { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       write: { type: 'boolean' },
@@ -52,12 +54,13 @@ if (values.help) {
   console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif|html] [--changed BASE | --diff-only]
                    [--fail-on high|medium|low] [--score] [--min-score 0-100]
                    [--only RULE[,RULE...]] [--skip RULE[,RULE...]]
-                   [--json] [--config PATH] [--output FILE]
+                   [--json] [--config PATH] [--output FILE] [--copy]
        reporelief [directory] --watch [--format table|markdown] [--changed BASE | --diff-only] [--score] [--config PATH]
-       reporelief [directory] --init-checklist [--config PATH] [--output FILE]
+       reporelief [directory] --init-checklist [--config PATH] [--output FILE] [--copy]
        reporelief [directory] --init [--force] [--config PATH]
        reporelief [directory] --fix-links [--dry-run | --write] [--config PATH]
 --output FILE saves the report to a new UTF-8 file and creates parent directories.
+--copy also puts the report on the clipboard with pbcopy, clip, wl-copy, xclip or xsel.
 --config PATH overrides the default .reporeliefrc.json in the scanned directory.
 Default output is Markdown. --json aliases --format json.
 --format html writes one self-contained report with search and severity filters.
@@ -91,13 +94,13 @@ const skipRules = parseRules('skip', values.skip);
 const checklist = values['init-checklist'];
 if (values['diff-only'] && values.changed !== undefined) usageError('--diff-only and --changed cannot be used together.');
 if (values.init) {
-  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'fix-links', 'dry-run', 'write', 'output', 'only', 'skip']) {
+  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'fix-links', 'dry-run', 'write', 'output', 'copy', 'only', 'skip']) {
     if (key in values) usageError('--' + key + ' and --init cannot be used together.');
   }
 } else if (values.force) usageError('--force requires --init.');
 const fixLinks = values['fix-links'];
 if (fixLinks) {
-  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'output', 'only', 'skip']) {
+  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'output', 'copy', 'only', 'skip']) {
     if (key in values) usageError('--' + key + ' and --fix-links cannot be used together.');
   }
   if (values.write && values['dry-run']) usageError('--dry-run and --write cannot be used together.');
@@ -105,7 +108,7 @@ if (fixLinks) {
   usageError('--dry-run and --write require --fix-links.');
 }
 if (values.watch) {
-  for (const key of ['init', 'init-checklist', 'fix-links', 'output', 'fail-on', 'min-score', 'json']) {
+  for (const key of ['init', 'init-checklist', 'fix-links', 'output', 'copy', 'fail-on', 'min-score', 'json']) {
     if (key in values) usageError('--' + key + ' and --watch cannot be used together.');
   }
   if (!['table', 'markdown', undefined].includes(values.format)) usageError('--watch prints a table or Markdown.');
@@ -214,7 +217,8 @@ function toChecklist({ findings }) {
   return sections.length ? sections.join('\n\n') + '\n' : '';
 }
 
-const skipped = (path, name) => ignored.has(name) || config.ignored(path) || /^\.env(?:\.|$)/.test(name);
+// .env.example documents variable names. Files with real values are never read.
+const skipped = (path, name) => ignored.has(name) || config.ignored(path) || /^\.env(?:\.(?!example$)|$)/.test(name);
 
 async function walk(relative = '', scope = null) {
   for (const entry of await readdir(join(root, relative), { withFileTypes: true })) {
@@ -446,6 +450,14 @@ async function report(scope) {
       throw error;
     }
     console.error('Report written to %s', values.output);
+  }
+  if (values.copy) {
+    if (!text) console.error('Nothing to copy: the checklist is empty.');
+    else if (copyText(text)) console.error('Report copied to the clipboard.');
+    else {
+      console.error('Report not copied: no working clipboard command found (%s). Copy it from the output instead.',
+        process.platform === 'darwin' ? 'pbcopy' : process.platform === 'win32' ? 'clip' : 'wl-copy, xclip or xsel');
+    }
   }
   if (threshold && report.findings.some(f => priorities.indexOf(f.priority) <= priorities.indexOf(threshold))) {
     process.exitCode = 2;

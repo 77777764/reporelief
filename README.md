@@ -91,6 +91,8 @@ The HTML report is one file with inline CSS and JavaScript. Search, severity fil
 
 For supplied valid `package.json` files, the audit flags missing or blank `scripts.test` and the default npm init test placeholder. Missing lint/build scripts are low-priority suggestions; not every project needs them. It also reports scripts that call `node <path>` or run a `./<path>` target when that relative path is missing from the scanned repository inventory (`ci.npm-script-path`); `node_modules`, flags, globs and shell variables are skipped. A `package.json` without `engines.node` is a low-priority finding (`ci.node-version`) unless a non-empty `.nvmrc` or `.node-version` is next to it, or a directory above it declares a version in any of these ways. Scripts are never executed, targets are only matched against the scanned inventory, and unreadable or invalid manifests are not assessed. Configure the rule families `ci.npm-test`, `ci.npm-lint`, `ci.npm-build`, `ci.npm-script-path` and `ci.node-version` to suit your repository.
 
+When a `.env.example` exists, the audit lists environment variables that JavaScript, TypeScript or Python files read but the example does not name (`docs.env-example`). It reads `process.env.NAME`, `import.meta.env.NAME`, destructured `process.env`, `os.getenv('NAME')` and `os.environ['NAME']`, and compares each file with the nearest `.env.example` in its own or a parent directory. Tests, computed names, and variables that the system, a CI service or a runtime sets, such as `PATH`, `CI` and `NODE_ENV`, are left out. A commented-out key counts as documented. Only `.env.example` is opened: `.env`, `.env.local` and similar files are never read, and reports contain names, not values.
+
 The audit suggests missing `CONTRIBUTING.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md` when neither the root nor `.github/` contains the supplied text file. These are low-priority readiness hints; the file contents are not validated. Ignoring the canonical root filename suppresses its check; an ignored alternative under `.github/` does not count as present. Use `community.contributing`, `community.security` and `community.code-of-conduct` to configure severity individually.
 
 With `--fail-on high|medium|low`, exit status 2 means at least one finding
@@ -144,6 +146,9 @@ node bin/reporelief.js /path/to/project > maintenance-plan.md
 # Prepare a GitHub issue body for review
 node bin/reporelief.js /path/to/project --init-checklist > checklist.md
 
+# Print the plan and copy it, ready to paste into an issue or pull request
+node bin/reporelief.js /path/to/project --copy
+
 # Compare committed changes with a base revision (run inside the tool checkout)
 node bin/reporelief.js /path/to/project --changed main
 
@@ -162,6 +167,8 @@ Use `--json` or `--changed` separately for the full report or a change review.
 `--only RULE[,RULE...]` and `--skip RULE[,RULE...]` filter an audit by rule family, for example `docs.link` or `debt`. Both flags accept comma-separated names or can be repeated. Unknown rule names exit with status 1. Filters apply to findings, summaries, health scores, `--fail-on`, `--min-score`, checklists, `--watch`, and every report format. If both flags name the same rule, `--skip` wins. Neither flag can be combined with `--init` or `--fix-links`.
 
 `--output FILE` saves the report as UTF-8 and creates missing parent directories. Use a new path for each report. The CLI prints the destination to stderr.
+
+`--copy` also puts the report on the clipboard, in the chosen format. It uses `pbcopy` on macOS, `clip` on Windows, and `wl-copy`, `xclip` or `xsel` on Linux. The report is still printed or saved as usual, and messages go to stderr. If no clipboard command works, the CLI says so and the exit status stays the same.
 
 `--changed` uses `git diff BASE...HEAD`. It requires the base revision in the target repository and excludes uncommitted changes. A comparison against the current branch produces no changed files.
 
