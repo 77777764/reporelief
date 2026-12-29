@@ -1,7 +1,8 @@
 import { configName, parseConfig } from './config.js';
 import { undocumentedEnvKeys } from './env-keys.js';
+import { duplicateJsonKeys } from './json-keys.js';
 import { fenceProblems } from './markdown-fences.js';
-import { leakedLocalPaths, missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
+import { emptyLinks, leakedLocalPaths, missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
 import { staleCopyrights, staleVersions } from './stale-text.js';
 
 const sourcePattern =
@@ -147,6 +148,24 @@ function resolveScriptPath(packagePath, target) {
   return parts.join('/');
 }
 
+function parseManifest(content) {
+  try {
+    const manifest = JSON.parse(content.replace(/^\uFEFF/, ''));
+    return manifest && typeof manifest === 'object' && !Array.isArray(manifest) ? manifest : null;
+  } catch { return null; }
+}
+
+// Look for a Node.js version next to a package.json and in the directories above it,
+// so a workspace root covers its packages. A listed file that was not read counts as declared.
+function declaresNodeVersion(packagePath, versionFiles) {
+  const parts = packagePath.split('/').slice(0, -1);
+  for (;;) {
+    if (['.nvmrc', '.node-version', 'package.json'].some(name => versionFiles.has([...parts, name].join('/')))) return true;
+    if (!parts.length) return false;
+    parts.pop();
+  }
+}
+
 export function analyze(
   files,
   changed = [],
@@ -155,7 +174,7 @@ export function analyze(
   config = parseConfig(files[configName]),
   // The copyright check needs the year from the caller, so equal input gives an equal report.
   // Sizes maps paths to bytes, including files that are not read as text.
-  { includeLocations = false, currentYear, scoped = false, sizes = new Map() } = {}
+  { includeLocations = false, currentYear, scoped = false, sizes = new Map(), directories = new Set() } = {}
 ) {
   const entries = Object.entries(files).map(([path, content]) => [
     normalizePath(path),
@@ -237,6 +256,17 @@ export function analyze(
         ? `Git rename suggestion: ${suggestion} (repository path). Verify before updating the link.`
         : 'Restore the target or update the link relative to the source file directory. Only local path existence is checked.',
       [{ path: link.source, line: link.line }]
+    );
+  }
+
+  for (const { path, line, link, problem } of emptyLinks(entries)) {
+    add(
+      `docs.empty-link:${path}:${line}:${link}`,
+      'medium',
+      'Complete an unfinished Markdown link',
+      [`${path}:${line}: ${link} ${problem}`],
+      'Add the missing text or the real URL, or remove the link.',
+      [{ path, line }]
     );
   }
 
@@ -366,11 +396,18 @@ export function analyze(
     );
   }
 
+  const versionFiles = new Set(inventory.filter(path =>
+    /(?:^|\/)(?:package\.json|\.nvmrc|\.node-version)$/.test(path) && !directories.has(path) && !knownDirs.has(path)));
+  // Check each supplied declaration once, even when many workspace packages share it.
+  for (const [path, content] of entries) {
+    if (!versionFiles.has(path)) continue;
+    const version = /(?:^|\/)package\.json$/.test(path) ? parseManifest(content)?.engines?.node : content;
+    if (typeof version !== 'string' || !version.trim()) versionFiles.delete(path);
+  }
   // Inspect declared commands only. Presence is a readiness hint, not proof that a check passes.
   for (const [path, content] of entries.filter(([path]) => /(?:^|\/)package\.json$/.test(path))) {
-    let manifest;
-    try { manifest = JSON.parse(content.replace(/^\uFEFF/, '')); } catch { continue; }
-    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) continue;
+    const manifest = parseManifest(content);
+    if (!manifest) continue;
     const scripts = manifest.scripts && typeof manifest.scripts === 'object' && !Array.isArray(manifest.scripts) ? manifest.scripts : {};
     const script = name => Object.hasOwn(scripts, name) && typeof scripts[name] === 'string' ? scripts[name].trim() : '';
     const test = script('test');
@@ -386,6 +423,11 @@ export function analyze(
     if (!script('build')) {
       add(`ci.npm-build:${path}`, 'low', 'Consider an npm build script',
         [path, 'No non-empty npm build script'], 'Document or define the project build command if applicable.', [{ path }]);
+    }
+    if (!declaresNodeVersion(path, versionFiles)) {
+      add(`ci.node-version:${path}`, 'low', 'Declare the supported Node.js version',
+        [path, 'No engines.node, .nvmrc or .node-version'],
+        'Set engines.node to the versions the project is tested with, or add a .nvmrc or .node-version file.', [{ path }]);
     }
     const missingTargets = new Map();
     for (const [name, command] of Object.entries(scripts)) {
@@ -506,6 +548,17 @@ export function analyze(
       missingFinalNewline.map(path => `${path}: missing final newline`),
       'End each file with a newline character so tools and diffs handle it consistently.',
       missingFinalNewline.map(path => ({ path }))
+    );
+  }
+
+  for (const { path, duplicates } of duplicateJsonKeys(entries)) {
+    add(
+      `files.json-duplicate-key:${path}`,
+      'medium',
+      'Remove duplicate keys from a JSON file',
+      duplicates.map(({ key, line, first }) => `${path}:${line}: ${JSON.stringify(key)} (first at line ${first})`),
+      'Keep one entry for each key. Most parsers silently use the last value and drop the others.',
+      duplicates.map(({ line }) => ({ path, line }))
     );
   }
 

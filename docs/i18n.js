@@ -79,12 +79,17 @@ const reportText = {
   'Consider an npm build script': 'Considerar um script npm de build',
   'No non-empty npm build script': 'Nenhum script npm de build não vazio',
   'Document or define the project build command if applicable.': 'Documente ou defina o comando de build do projeto, se aplicável.',
+  'Declare the supported Node.js version': 'Declarar a versão do Node.js compatível',
+  'No engines.node, .nvmrc or .node-version': 'Nenhum engines.node, .nvmrc ou .node-version',
+  'Set engines.node to the versions the project is tested with, or add a .nvmrc or .node-version file.': 'Defina engines.node com as versões em que o projeto é testado ou adicione um arquivo .nvmrc ou .node-version.',
   'Clarify reuse permissions': 'Definir as permissões de reutilização', 'No root license file found': 'Nenhum arquivo de licença encontrado na raiz',
   'Choose and add a license appropriate to the project.': 'Escolha e adicione uma licença adequada ao projeto.',
   'Review docs that no other page links to': 'Revisar documentos sem links em outras páginas',
   'Remove leaked local filesystem path from documentation': 'Remover caminho absoluto local exposto na documentação',
   'Replace personal absolute local paths with repository-relative paths or explicit placeholders.': 'Substitua caminhos locais absolutos pessoais por caminhos relativos ao repositório ou marcadores genéricos.',
   'Link each page from the README or a related page, or remove it if it is outdated. Navigation files of documentation sites are not read.': 'Adicione um link para cada página no README ou em uma página relacionada, ou remova-a se estiver desatualizada. Arquivos de navegação de sites de documentação não são lidos.',
+  'Complete an unfinished Markdown link': 'Completar um link Markdown inacabado',
+  'Add the missing text or the real URL, or remove the link.': 'Adicione o texto que falta ou a URL real, ou remova o link.',
   'Close a Markdown code block': 'Fechar um bloco de código Markdown',
   'Add the closing fence. If this block looks complete, check the fences above it: a missing one shifts all that follow.': 'Adicione a cerca de fechamento. Se este bloco parecer completo, verifique as cercas acima dele: uma cerca ausente desloca todas as seguintes.',
   'Fix invalid JSON in a Markdown code block': 'Corrigir JSON inválido em um bloco de código Markdown',
@@ -112,6 +117,8 @@ const reportText = {
   'Remove spaces and tabs at the end of these lines. Many editors can trim trailing whitespace on save.': 'Remova espaços e tabulações no fim destas linhas. Muitos editores conseguem remover espaços em branco à direita ao salvar.',
   'Add a missing final newline to text files': 'Adicionar a quebra de linha final ausente em arquivos de texto',
   'End each file with a newline character so tools and diffs handle it consistently.': 'Termine cada arquivo com um caractere de quebra de linha para que ferramentas e diffs o tratem de forma consistente.',
+  'Remove duplicate keys from a JSON file': 'Remover chaves duplicadas de um arquivo JSON',
+  'Keep one entry for each key. Most parsers silently use the last value and drop the others.': 'Mantenha uma entrada para cada chave. A maioria dos parsers usa o último valor e descarta os demais sem avisar.',
   'Review a large module before changing it': 'Revisar um módulo grande antes de alterá-lo',
   'Identify public behavior and add characterization tests before extracting responsibilities.': 'Identifique o comportamento público e adicione testes de caracterização antes de separar responsabilidades.',
   'Triage maintenance markers': 'Avaliar marcadores de manutenção',
@@ -133,6 +140,7 @@ export function translateReportText(value, locale) {
   return reportText[value] ?? value
     .replace(/: (\d+) lines$/, ': $1 linhas')
     .replace(/(:\d+: \w+) is not in (\S*\.env\.example)$/, '$1 não está em $2')
+    .replace(/(:\d+: ".*" )\(first at line (\d+)\)$/, '$1(primeira ocorrência na linha $2)')
     .replace(/(:\d+: [`~]{3,}\S*) is never closed$/, '$1 nunca é fechado')
     .replace(/(:\d+: )expected (.+) but found /, (_, start, expected) =>
       `${start}esperado ${jsonParts[expected] ?? expected.replace(' or ', ' ou ')}, mas foi encontrado `)

@@ -39,6 +39,7 @@
         "docs.usage": { "$ref": "#/$defs/level" },
         "docs.link": { "$ref": "#/$defs/level" },
         "docs.anchor": { "$ref": "#/$defs/level" },
+        "docs.empty-link": { "$ref": "#/$defs/level" },
         "docs.orphan": { "$ref": "#/$defs/level" },
         "docs.fence": { "$ref": "#/$defs/level" },
         "docs.json": { "$ref": "#/$defs/level" },
@@ -51,6 +52,7 @@
         "ci.npm-lint": { "$ref": "#/$defs/level" },
         "ci.npm-build": { "$ref": "#/$defs/level" },
         "ci.npm-script-path": { "$ref": "#/$defs/level" },
+        "ci.node-version": { "$ref": "#/$defs/level" },
         "license.missing": { "$ref": "#/$defs/level" },
         "community.contributing": { "$ref": "#/$defs/level" },
         "community.security": { "$ref": "#/$defs/level" },
@@ -60,6 +62,7 @@
         "files.line-endings": { "$ref": "#/$defs/level" },
         "files.trailing-whitespace": { "$ref": "#/$defs/level" },
         "files.final-newline": { "$ref": "#/$defs/level" },
+        "files.json-duplicate-key": { "$ref": "#/$defs/level" },
         "size": { "$ref": "#/$defs/level" },
         "debt": { "$ref": "#/$defs/level" }
       },

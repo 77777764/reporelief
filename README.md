@@ -34,6 +34,7 @@ RepoRelief turns visible repository signals into a prioritized queue with file-l
 | “Where should I add tests?” | Flags modules without matching test filenames |
 | “Why is this clone so slow?” | Lists unusually large files, and files with mixed line endings when no rule prevents them |
 | “Why is this diff noisy?” | Finds trailing whitespace and missing final newlines in text files |
+| “Why is this setting ignored?” | Finds duplicate keys in JSON files, with line numbers |
 | “I'm afraid to touch this file” | Highlights large modules and suggests characterization tests |
 | “What do I review?” | Builds a change checklist and lists matching tests from a Git diff |
 | “Checks only run on my machine” | Detects missing GitHub Actions workflows and gaps in declared npm scripts |
@@ -57,6 +58,8 @@ node bin/reporelief.js examples/neglected-repo
 
 Relative inline links, images and defined reference links are checked against the local path inventory. Query strings and fragments are stripped for path lookup; URL-encoded filenames are decoded. Directories count as existing targets. `#anchor` links, in the same file or in another scanned Markdown file, are compared with GitHub-style heading slugs, HTML `id`/`name` values and `{#custom-id}` suffixes, ignoring case. External URLs, root-relative paths, HTML links, HTML comments and fenced/inline code examples are not validated. This is a bounded Markdown heuristic, not a full CommonMark parser. Excluded files and directories can appear missing; no instruction correctness is inferred.
 
+Links without text (`[](url)`), without a URL (`[text]()`) or to a reserved example domain such as `https://example.com` are reported with their line (`docs.empty-link`). Images without alt text are accepted. Code blocks and inline code are skipped.
+
 Markdown files in a `docs/` or `doc/` folder are listed as a low-priority finding (`docs.orphan`) when no other scanned Markdown page links to them. Root-relative links, HTML links, links without the `.md` extension and links to the file's folder all count. README, index and summary pages, changelogs, licenses and community files are left out. Navigation files such as `mkdocs.yml` are not read, so turn the rule off if your site lists its pages there.
 
 Code blocks that are never closed (`docs.fence`) and `json` blocks with a syntax error (`docs.json`) are reported with their line. Parts of an object or list and one value per line are accepted. The check skips a block when the first thing that is not JSON is a comment or `...`, and does not read blocks tagged `jsonc` or `json5`.
@@ -64,6 +67,8 @@ Code blocks that are never closed (`docs.fence`) and `json` blocks with a syntax
 A copyright range such as `2021-2024` is a low-priority finding (`docs.copyright`) when it ended before the current year and nothing newer is in the same root license, notice or README file. Single years and `2021-present` are left alone. `docs.version` compares exact versions in Markdown with the scanned `package.json` files: `name@1.2.3` in install commands and CDN links, and static shields.io version badges in the README next to the `package.json`. Ranges, tags, changelogs and migration guides are skipped, and so are packages whose own version is a pre-release. Nothing is looked up online. Set either rule to `off` in `.reporeliefrc.json` to disable it.
 
 Files above 5 MB are a low-priority finding (`files.large`). Set `maxFileSizeMB` in `.reporeliefrc.json` to change the limit. The CLI leaves out files that Git ignores or that `.gitattributes` tracks with Git LFS; the browser cannot check either. `files.line-endings` lists text files that contain both CRLF and LF endings, unless the root has a `.gitattributes` or an `.editorconfig`. The contents of those two files are not checked, and different endings in different files are not reported. `files.trailing-whitespace` lists text files with spaces or tabs at the end of one or more lines, with the first matching line. `files.final-newline` lists non-empty text files that do not end with a newline. Both rules respect `ignore` and `severity` in `.reporeliefrc.json`; binary files are skipped by both the CLI and the Workbench.
+
+`files.json-duplicate-key` reports keys that are repeated in the same object of a `.json` file, with the line of each repeat and of the first one. `JSON.parse()` keeps only the last value without a warning. Comments and trailing commas, as in `tsconfig.json`, are accepted. Repeated `"//"` keys at the root of a `package.json` file and files with unclosed strings, comments, objects or lists are skipped.
 
 ## Quick start
 
@@ -73,7 +78,7 @@ After publication on npm, run `npx --yes reporelief` in a project directory.
 The first download requires network access. The audit itself runs offline.
 To try this checkout before publication, run `npm pack` here and then
 `npx --offline --yes --package=/absolute/path/reporelief-1.1.0.tgz reporelief`
-from the directory to scan.
+from the directory to scan. For checks before committing, see [Local Git hooks](#local-git-hooks).
 
 Use `--format table` for a priority summary, `--format json` (or `--json`) for
 automation, `--format sarif` for SARIF 2.1.0 dashboards, `--format html` for one
@@ -89,7 +94,7 @@ Use the scan root as the source root in consuming tools.
 
 The HTML report is one file with inline CSS and JavaScript. Search, severity filter pills and findings grouped by file work offline when the file is opened directly from disk (`file://`). It loads no fonts or scripts and makes no network requests; its content security policy blocks them. It contains the same paths and evidence as the JSON report, so review it before sharing.
 
-For supplied valid `package.json` files, the audit flags missing or blank `scripts.test` and the default npm init test placeholder. Missing lint/build scripts are low-priority suggestions; not every project needs them. It also reports scripts that call `node <path>` or run a `./<path>` target when that relative path is missing from the scanned repository inventory (`ci.npm-script-path`); `node_modules`, flags, globs and shell variables are skipped. Scripts are never executed, targets are only matched against the scanned inventory, and unreadable or invalid manifests are not assessed. Configure the rule families `ci.npm-test`, `ci.npm-lint`, `ci.npm-build` and `ci.npm-script-path` to suit your repository.
+For supplied valid `package.json` files, the audit flags missing or blank `scripts.test` and the default npm init test placeholder. Missing lint/build scripts are low-priority suggestions; not every project needs them. It also reports scripts that call `node <path>` or run a `./<path>` target when that relative path is missing from the scanned repository inventory (`ci.npm-script-path`); `node_modules`, flags, globs and shell variables are skipped. A `package.json` without `engines.node` is a low-priority finding (`ci.node-version`) unless a non-empty `.nvmrc` or `.node-version` is next to it, or a directory above it declares a version in any of these ways. Scripts are never executed, targets are only matched against the scanned inventory, and unreadable or invalid manifests are not assessed. Configure the rule families `ci.npm-test`, `ci.npm-lint`, `ci.npm-build`, `ci.npm-script-path` and `ci.node-version` to suit your repository.
 
 When a `.env.example` exists, the audit lists environment variables that JavaScript, TypeScript or Python files read but the example does not name (`docs.env-example`). It reads `process.env.NAME`, `import.meta.env.NAME`, destructured `process.env`, `os.getenv('NAME')` and `os.environ['NAME']`, and compares each file with the nearest `.env.example` in its own or a parent directory. Tests, computed names, and variables that the system, a CI service or a runtime sets, such as `PATH`, `CI` and `NODE_ENV`, are left out. A commented-out key counts as documented. Only `.env.example` is opened: `.env`, `.env.local` and similar files are never read, and reports contain names, not values.
 
@@ -193,6 +198,70 @@ The `docs.local-paths` rule flags personal absolute paths in documentation outsi
 Markdown fences and can be disabled through `severity` in `.reporeliefrc.json`.
 Review the matched snippets before sharing a report.
 
+## Local Git hooks
+
+Run the same offline audit at commit time without a global RepoRelief install,
+CI service or API token. Use Node.js 22 or later and Git. The first download of a
+published npm package needs network access; subsequent scans do not fetch
+repository links or contact a service. Until publication, create a local
+tarball with `npm pack` in the RepoRelief checkout, then set these variables in
+the shell from which you commit (use Git Bash on Windows):
+
+```sh
+export REPORELIEF_PACKAGE="/absolute/path/to/reporelief-1.1.0.tgz"
+export npm_config_offline=true
+```
+
+Leave `REPORELIEF_PACKAGE` unset to use the published package once it is
+available. You can also set it to a specific reviewed npm version.
+
+Each recipe reads the repository working tree, including unstaged changes, and
+blocks a commit on findings of medium or high priority (`--fail-on medium`
+returns status 2). Scan failures also block. Review existing findings and
+choose a threshold that fits your repository. Use just the recipe for your
+existing hook setup; preserve any other checks already in that hook.
+
+### Plain Git
+
+For a standard repository with no custom hook path, create
+`.git/hooks/pre-commit` (or add the command to your existing hook):
+
+```sh
+#!/bin/sh
+cd "$(git rev-parse --show-toplevel)" || exit 1
+npx --yes --package="${REPORELIEF_PACKAGE:-reporelief}" reporelief . --format table --fail-on medium
+```
+
+On Unix or Git Bash, run `chmod +x .git/hooks/pre-commit`. Git hooks in
+`.git/hooks` are local to that clone, so share the recipe with teammates.
+
+### Husky
+
+In a project that already uses Husky, add the command below to
+`.husky/pre-commit` alongside existing checks:
+
+```sh
+npx --yes --package="${REPORELIEF_PACKAGE:-reporelief}" reporelief . --format table --fail-on medium
+```
+
+Husky invokes this hook from the project root. Make sure the shell that invokes
+Git can see Node and npm.
+
+### Lefthook
+
+For an existing Lefthook project, add this command under the existing
+`pre-commit.commands` mapping in `lefthook.yml`, or use this full configuration
+if there isn't one:
+
+```yaml
+pre-commit:
+  commands:
+    reporelief:
+      run: npx --yes --package="${REPORELIEF_PACKAGE:-reporelief}" reporelief . --format table --fail-on medium
+```
+
+Run `lefthook install` if the project's hooks haven't been installed yet.
+
 ## GitHub Action
 
 The reusable audit action generates a maintenance report from a checkout. It reads
@@ -247,7 +316,7 @@ Run `node bin/reporelief.js /path/to/project --init` to write a starter `.repore
 - **Ignore:** Match paths from the scan root with `/` separators. `*` and `?` stay within one segment; a whole `**` segment spans zero or more directories. Ignoring a directory excludes its descendants. Ignored files, links to ignored targets and ignored changes are omitted. Built-in scan limits and exclusions still apply.
 - **Test mappings:** Keep the default filename heuristics and add explicit pairs for source and test files. Both templates use `{path}` once and may use `{package}` once. In the example, `packages/shop/src/auth/user.ts` maps to `packages/shop/checks/auth/user.case.ts`, not another package’s test. A name match is not measured coverage.
 - **File size:** `maxFileSizeMB` is the limit for `files.large`, 5 by default. One MB is 1,000,000 bytes.
-- **Severity:** Set a rule family to `high`, `medium`, `low` or `off`. For example, `docs.link` covers all missing Markdown targets and `docs.anchor` covers links to missing headings. The [bundled schema](reporelief.schema.json) lists the supported rule names and offers editor completion. RepoRelief never fetches it during a scan.
+- **Severity:** Run `node bin/reporelief.js --list-rules` (add `--format json` for JSON) to print every rule ID with its default severity and a one-line description. Set a rule family to `high`, `medium`, `low` or `off`. For example, `docs.link` covers all missing Markdown targets and `docs.anchor` covers links to missing headings. The [bundled schema](reporelief.schema.json) lists the supported rule names and offers editor completion. RepoRelief never fetches it during a scan.
 
 <details>
 <summary><strong>Explore an example finding</strong></summary>
