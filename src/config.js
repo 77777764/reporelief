@@ -1,7 +1,43 @@
 export const configName = '.reporeliefrc.json';
 export const maxConfigBytes = 512000;
 
-export const ruleIds = ['docs.readme', 'docs.setup', 'docs.testing', 'docs.usage', 'docs.link', 'docs.anchor', 'docs.empty-link', 'docs.orphan', 'docs.local-paths', 'docs.fence', 'docs.json', 'docs.copyright', 'docs.version', 'docs.env-example', 'ci.missing', 'ci.npm-test', 'ci.npm-lint', 'ci.npm-build', 'ci.npm-script-path', 'ci.node-version', 'license.missing', 'community.contributing', 'community.security', 'community.code-of-conduct', 'tests.mapping', 'files.large', 'files.line-endings', 'files.trailing-whitespace', 'files.final-newline', 'files.json-duplicate-key', 'size', 'debt'];
+// Every check the audit can report, with the severity used unless the
+// project config overrides it under "severity". --list-rules prints this.
+export const rules = [
+  { id: 'docs.readme', severity: 'high', description: 'No root README found' },
+  { id: 'docs.setup', severity: 'medium', description: 'README has no setup or install section' },
+  { id: 'docs.testing', severity: 'medium', description: 'README has no testing section' },
+  { id: 'docs.usage', severity: 'medium', description: 'README has no usage or example section' },
+  { id: 'docs.link', severity: 'medium', description: 'Markdown link to a missing local target' },
+  { id: 'docs.anchor', severity: 'medium', description: 'Markdown link to a missing heading anchor' },
+  { id: 'docs.empty-link', severity: 'medium', description: 'Markdown link with a placeholder destination' },
+  { id: 'docs.orphan', severity: 'low', description: 'Doc page that no other page links to' },
+  { id: 'docs.local-paths', severity: 'medium', description: 'Leaked personal absolute path in documentation' },
+  { id: 'docs.fence', severity: 'medium', description: 'Unclosed Markdown code fence' },
+  { id: 'docs.json', severity: 'low', description: 'Invalid JSON in a Markdown code block' },
+  { id: 'docs.copyright', severity: 'low', description: 'Outdated copyright year range' },
+  { id: 'docs.version', severity: 'low', description: 'Outdated version mentioned in the docs' },
+  { id: 'docs.env-example', severity: 'low', description: 'Environment key missing from the example file' },
+  { id: 'ci.missing', severity: 'high', description: 'No GitHub Actions workflow found' },
+  { id: 'ci.npm-test', severity: 'medium', description: 'Missing or placeholder npm test script' },
+  { id: 'ci.npm-lint', severity: 'low', description: 'No npm lint script' },
+  { id: 'ci.npm-build', severity: 'low', description: 'No npm build script' },
+  { id: 'ci.npm-script-path', severity: 'medium', description: 'npm script with a missing local target' },
+  { id: 'ci.node-version', severity: 'low', description: 'No supported Node.js version declared' },
+  { id: 'license.missing', severity: 'medium', description: 'No root license file found' },
+  { id: 'community.contributing', severity: 'low', description: 'No CONTRIBUTING.md in the root or .github/' },
+  { id: 'community.security', severity: 'low', description: 'No SECURITY.md in the root or .github/' },
+  { id: 'community.code-of-conduct', severity: 'low', description: 'No CODE_OF_CONDUCT.md in the root or .github/' },
+  { id: 'tests.mapping', severity: 'medium', description: 'Source module without a matching test name' },
+  { id: 'files.large', severity: 'low', description: 'File over the maxFileSizeMB limit' },
+  { id: 'files.line-endings', severity: 'low', description: 'Mixed CRLF and LF endings with no line-ending rule file' },
+  { id: 'files.trailing-whitespace', severity: 'low', description: 'Trailing whitespace in text files' },
+  { id: 'files.final-newline', severity: 'low', description: 'Text file missing its final newline' },
+  { id: 'files.json-duplicate-key', severity: 'medium', description: 'Duplicate keys in a JSON file' },
+  { id: 'size', severity: 'medium', description: 'Source file over 400 lines' },
+  { id: 'debt', severity: 'low', description: 'TODO, FIXME or HACK markers in source files' }
+];
+export const ruleIds = rules.map(rule => rule.id);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = message => { throw new Error(message); };
 const relative = value => typeof value === 'string' && value.length > 0 &&
