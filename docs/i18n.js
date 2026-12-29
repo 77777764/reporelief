@@ -93,6 +93,8 @@ const reportText = {
   'If the project was changed after that year, extend the range. An older range is still valid for older work.': 'Se o projeto foi alterado depois desse ano, amplie o intervalo. Um intervalo antigo continua válido para trabalhos antigos.',
   'Update an outdated version in the docs': 'Atualizar uma versão desatualizada na documentação',
   'Use the version from package.json, or leave the version out so the example does not go stale.': 'Use a versão do package.json ou omita a versão para que o exemplo não fique desatualizado.',
+  'Document environment variables in .env.example': 'Documentar variáveis de ambiente no .env.example',
+  'Add each variable with an empty or example value, never a real secret. Comment out the optional ones.': 'Adicione cada variável com um valor vazio ou de exemplo, nunca um segredo real. Deixe as opcionais comentadas.',
   'Review missing community documentation': 'Revisar a documentação comunitária ausente',
   'CONTRIBUTING.md (root or .github/)': 'CONTRIBUTING.md (raiz ou .github/)',
   'SECURITY.md (root or .github/)': 'SECURITY.md (raiz ou .github/)',
@@ -132,6 +134,7 @@ export function translateReportText(value, locale) {
   if (locale !== 'pt-BR') return value;
   return reportText[value] ?? value
     .replace(/: (\d+) lines$/, ': $1 linhas')
+    .replace(/(:\d+: \w+) is not in (\S*\.env\.example)$/, '$1 não está em $2')
     .replace(/(:\d+: ".*" )\(first at line (\d+)\)$/, '$1(primeira ocorrência na linha $2)')
     .replace(/(:\d+: [`~]{3,}\S*) is never closed$/, '$1 nunca é fechado')
     .replace(/(:\d+: )expected (.+) but found /, (_, start, expected) =>
