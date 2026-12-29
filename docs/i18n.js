@@ -88,6 +88,8 @@ const reportText = {
   'Remove leaked local filesystem path from documentation': 'Remover caminho absoluto local exposto na documentação',
   'Replace personal absolute local paths with repository-relative paths or explicit placeholders.': 'Substitua caminhos locais absolutos pessoais por caminhos relativos ao repositório ou marcadores genéricos.',
   'Link each page from the README or a related page, or remove it if it is outdated. Navigation files of documentation sites are not read.': 'Adicione um link para cada página no README ou em uma página relacionada, ou remova-a se estiver desatualizada. Arquivos de navegação de sites de documentação não são lidos.',
+  'Complete an unfinished Markdown link': 'Completar um link Markdown inacabado',
+  'Add the missing text or the real URL, or remove the link.': 'Adicione o texto que falta ou a URL real, ou remova o link.',
   'Close a Markdown code block': 'Fechar um bloco de código Markdown',
   'Add the closing fence. If this block looks complete, check the fences above it: a missing one shifts all that follow.': 'Adicione a cerca de fechamento. Se este bloco parecer completo, verifique as cercas acima dele: uma cerca ausente desloca todas as seguintes.',
   'Fix invalid JSON in a Markdown code block': 'Corrigir JSON inválido em um bloco de código Markdown',
