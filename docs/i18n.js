@@ -87,6 +87,8 @@ const reportText = {
   'Consider an npm build script': 'Considerar um script npm de build',
   'No non-empty npm build script': 'Nenhum script npm de build não vazio',
   'Document or define the project build command if applicable.': 'Documente ou defina o comando de build do projeto, se aplicável.',
+  'Update outdated GitHub Actions': 'Atualizar versões desatualizadas do GitHub Actions',
+  'These major versions need a Node.js runtime that GitHub has retired. Check each action for its latest major release and read its release notes before updating.': 'Essas versões principais exigem um runtime do Node.js que o GitHub já desativou. Verifique a versão principal mais recente de cada action e leia as notas de versão antes de atualizar.',
   'Declare the supported Node.js version': 'Declarar a versão do Node.js compatível',
   'No engines.node, .nvmrc or .node-version': 'Nenhum engines.node, .nvmrc ou .node-version',
   'Set engines.node to the versions the project is tested with, or add a .nvmrc or .node-version file.': 'Defina engines.node com as versões em que o projeto é testado ou adicione um arquivo .nvmrc ou .node-version.',
