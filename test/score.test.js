@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { healthScore, scoreSummary } from '../src/score.js';
+import { findingCounts, healthScore, scoreSummary, summaryLine } from '../src/score.js';
 
 const cli = fileURLToPath(new URL('../bin/reporelief.js', import.meta.url));
 const fixture = fileURLToPath(new URL('../examples/neglected-repo', import.meta.url));
@@ -84,11 +84,70 @@ test('score options reject values and combinations that have no effect', () => {
   for (const args of [
     ['--min-score', '101'], ['--min-score', '-1'], ['--min-score', '80.5'], ['--min-score', ''], ['--min-score'],
     ['--score', '--format', 'sarif'], ['--score', '--init-checklist'], ['--min-score', '80', '--init-checklist'],
-    ['--score', '--fix-links'], ['--score', '--init']
+    ['--score', '--fix-links'], ['--score', '--init'],
+    ['--summary-only', '--format', 'markdown'], ['--summary-only', '--format', 'table'],
+    ['--summary-only', '--format', 'sarif'], ['--summary-only', '--format', 'html'], ['--summary-only', '--format', 'csv'],
+    ['--summary-only', '--init-checklist'], ['--summary-only', '--fix-links'], ['--summary-only', '--init'],
+    ['--summary-only', '--watch'], ['--summary-only', '--list-rules']
   ]) {
     const result = run(fixture, ...args);
     assert.equal(result.status, 1, args.join(' '));
     assert.match(result.stderr, /RepoRelief: /);
     assert.equal(result.stdout, '');
   }
+});
+
+test('--summary-only prints a single triage line and JSON summary for clean and noisy repos', async () => {
+  assert.deepEqual(findingCounts([]), { total: 0, high: 0, medium: 0, low: 0 });
+  assert.equal(summaryLine([]), 'Health score: 100/100 (A) | 0 findings (0 high, 0 medium, 0 low)');
+  assert.equal(
+    summaryLine([finding('license.missing', 'medium')]),
+    'Health score: 95/100 (A) | 1 finding (0 high, 1 medium, 0 low)'
+  );
+
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-summary-'));
+  try {
+    await mkdir(join(root, '.github/workflows'), { recursive: true });
+    await writeFile(join(root, '.github/workflows/ci.yml'), '');
+    await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n');
+    await writeFile(join(root, 'LICENSE'), 'MIT License\n');
+    for (const name of ['CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', 'PULL_REQUEST_TEMPLATE.md', 'ISSUE_TEMPLATE.md']) {
+      await writeFile(join(root, name), '');
+    }
+
+    const clean = run(root, '--summary-only');
+    assert.equal(clean.status, 0, clean.stderr);
+    assert.equal(clean.stdout, 'Health score: 100/100 (A) | 0 findings (0 high, 0 medium, 0 low)\n');
+
+    const cleanJson = run(root, '--summary-only', '--json');
+    assert.equal(cleanJson.status, 0, cleanJson.stderr);
+    assert.deepEqual(JSON.parse(cleanJson.stdout), {
+      score: { value: 100, grade: 'A', deductions: [] },
+      counts: { total: 0, high: 0, medium: 0, low: 0 }
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+
+  const full = JSON.parse(run(fixture, '--json', '--score').stdout);
+  const expectedCounts = findingCounts(full.findings);
+  const noisy = run(fixture, '--summary-only');
+  assert.equal(noisy.status, 0, noisy.stderr);
+  assert.equal(noisy.stdout, summaryLine(full.findings, full.score) + '\n');
+  assert.equal(noisy.stdout.trim().split('\n').length, 1);
+
+  const noisyJson = run(fixture, '--summary-only', '--format', 'json');
+  assert.equal(noisyJson.status, 0, noisyJson.stderr);
+  assert.deepEqual(JSON.parse(noisyJson.stdout), {
+    score: full.score,
+    counts: expectedCounts
+  });
+
+  const failedThreshold = run(fixture, '--summary-only', '--fail-on', 'high');
+  assert.equal(failedThreshold.status, 2);
+  assert.equal(failedThreshold.stdout, noisy.stdout);
+
+  const failedMinScore = run(fixture, '--summary-only', '--min-score', '100');
+  assert.equal(failedMinScore.status, 2);
+  assert.equal(failedMinScore.stdout, noisy.stdout);
 });

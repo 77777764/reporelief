@@ -21,3 +21,17 @@ export function scoreSummary({ value, grade, deductions }) {
   const lost = deductions.map(({ rule, points: lost }) => `${rule} -${lost}`).join(', ');
   return `Health score: ${value}/100 (${grade})${lost ? `. Points lost: ${lost}` : ''}`;
 }
+
+export function findingCounts(findings) {
+  const counts = { total: findings.length, high: 0, medium: 0, low: 0 };
+  for (const { priority } of findings) {
+    if (priority in counts) counts[priority] += 1;
+  }
+  return counts;
+}
+
+export function summaryLine(findings, score = healthScore(findings)) {
+  const counts = findingCounts(findings);
+  const label = counts.total === 1 ? 'finding' : 'findings';
+  return `Health score: ${score.value}/100 (${score.grade}) | ${counts.total} ${label} (${counts.high} high, ${counts.medium} medium, ${counts.low} low)`;
+}

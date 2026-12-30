@@ -8,7 +8,7 @@ import { analyze, toMarkdown } from '../src/analyze.js';
 import { toCsv } from '../src/csv.js';
 import { toSarif } from '../src/sarif.js';
 import { toHtml } from '../src/html.js';
-import { healthScore, scoreSummary } from '../src/score.js';
+import { findingCounts, healthScore, scoreSummary, summaryLine } from '../src/score.js';
 import { watchDirectories } from '../src/watch.js';
 import { copyText } from '../src/clipboard.js';
 import { suggestLinkFixes, unifiedDiff, writeLinkFix } from '../src/fix-links.js';
@@ -34,6 +34,7 @@ try {
       'fail-on': { type: 'string' },
       score: { type: 'boolean' },
       'min-score': { type: 'string' },
+      'summary-only': { type: 'boolean' },
       'init-checklist': { type: 'boolean' },
       init: { type: 'boolean' },
       force: { type: 'boolean' },
@@ -58,7 +59,7 @@ try {
 const { values, positionals } = parsed;
 if (values.help) {
   console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif|html|csv] [--changed BASE | --diff-only]
-                   [--fail-on high|medium|low] [--score] [--min-score 0-100]
+                   [--fail-on high|medium|low] [--score] [--min-score 0-100] [--summary-only]
                    [--only RULE[,RULE...]] [--skip RULE[,RULE...]] [--ignore PATTERN]
                    [--json] [--config PATH] [--output FILE] [--copy] [--no-color]
        reporelief [directory] --watch [--format table|markdown] [--changed BASE | --diff-only] [--score] [--config PATH]
@@ -78,6 +79,7 @@ Default output is Markdown. --json aliases --format json.
 --diff-only scans staged and unstaged tracked files using their working-tree contents.
 --score adds a 0-100 health score with a grade from A to F to the report.
 --min-score exits 2 when the health score is lower.
+--summary-only prints one triage line with the 0-100 health score and finding counts by priority (or compact JSON with --json).
 --only runs only the listed rule families; --skip leaves them out. Repeat the flag or separate names with commas. Unknown rule names exit 1.
 --ignore leaves out paths that match a repo-relative glob, like ignore in the config. Repeat it to add patterns.
 .reporeliefignore in the scanned directory adds one pattern per line; # starts a comment.
@@ -115,7 +117,7 @@ const skipRules = parseRules('skip', values.skip);
 const checklist = values['init-checklist'];
 if (values['diff-only'] && values.changed !== undefined) usageError('--diff-only and --changed cannot be used together.');
 if (values.init) {
-  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'fix-links', 'fix-safe', 'dry-run', 'write', 'output', 'copy', 'only', 'skip', 'ignore', 'list-rules']) {
+  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'summary-only', 'init-checklist', 'fix-links', 'fix-safe', 'dry-run', 'write', 'output', 'copy', 'only', 'skip', 'ignore', 'list-rules']) {
     if (key in values) usageError('--' + key + ' and --init cannot be used together.');
   }
 } else if (values.force) usageError('--force requires --init.');
@@ -124,7 +126,7 @@ const fixSafe = values['fix-safe'];
 if (fixLinks && fixSafe) usageError('--fix-links and --fix-safe cannot be used together.');
 if (fixLinks || fixSafe) {
   const mode = fixLinks ? '--fix-links' : '--fix-safe';
-  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'output', 'copy', 'only', 'skip', 'list-rules']) {
+  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'summary-only', 'init-checklist', 'output', 'copy', 'only', 'skip', 'list-rules']) {
     if (key in values) usageError('--' + key + ' and ' + mode + ' cannot be used together.');
   }
   if (values.write && values['dry-run']) usageError('--dry-run and --write cannot be used together.');
@@ -132,7 +134,7 @@ if (fixLinks || fixSafe) {
   usageError('--dry-run and --write require --fix-links or --fix-safe.');
 }
 if (values.watch) {
-  for (const key of ['init', 'init-checklist', 'fix-links', 'fix-safe', 'output', 'copy', 'fail-on', 'min-score', 'json', 'list-rules']) {
+  for (const key of ['init', 'init-checklist', 'fix-links', 'fix-safe', 'output', 'copy', 'fail-on', 'min-score', 'summary-only', 'json', 'list-rules']) {
     if (key in values) usageError('--' + key + ' and --watch cannot be used together.');
   }
   if (!['table', 'markdown', undefined].includes(values.format)) usageError('--watch prints a table or Markdown.');
@@ -140,7 +142,7 @@ if (values.watch) {
 const threshold = values['fail-on'];
 const format = values.format ?? (values.json ? 'json' : values.watch || values['list-rules'] ? 'table' : 'markdown');
 if (checklist) {
-  for (const key of ['json', 'changed', 'format', 'fail-on', 'score', 'min-score', 'list-rules']) {
+  for (const key of ['json', 'changed', 'format', 'fail-on', 'score', 'min-score', 'summary-only', 'list-rules']) {
     if (key in values) usageError(`--${key} and --init-checklist cannot be used together.`);
   }
 }
@@ -149,10 +151,14 @@ if (!['json', 'markdown', 'table', 'sarif', 'html', 'csv'].includes(format)) usa
 if (threshold !== undefined && !priorities.includes(threshold)) usageError('Invalid --fail-on');
 const minScore = values['min-score'];
 if (minScore !== undefined && !/^(?:100|[1-9]?\d)$/.test(minScore)) usageError('--min-score requires a whole number from 0 to 100');
+const summaryOnly = Boolean(values['summary-only']);
+if (summaryOnly && values.format !== undefined && format !== 'json') {
+  usageError('--summary-only cannot be combined with --format ' + values.format + '. Use --json or omit --format.');
+}
 if (values.score && format === 'sarif') usageError('--score cannot be added to a SARIF report. Use --min-score to check it.');
 if (values.score && format === 'csv') usageError('--score cannot be added to a CSV report. Use --min-score to check it.');
 if (values['list-rules']) {
-  for (const key of ['changed', 'diff-only', 'fail-on', 'score', 'min-score', 'force', 'config', 'output', 'copy', 'only', 'skip', 'ignore']) {
+  for (const key of ['changed', 'diff-only', 'fail-on', 'score', 'min-score', 'summary-only', 'force', 'config', 'output', 'copy', 'only', 'skip', 'ignore']) {
     if (key in values) usageError('--' + key + ' and --list-rules cannot be used together.');
   }
   if (!['table', 'json'].includes(format)) usageError('--list-rules prints a table or JSON.');
@@ -526,7 +532,9 @@ async function report(scope) {
   });
   const score = healthScore(report.findings);
   if (values.score) report.score = score;
-  const text = checklist ? plain(toChecklist(report)) : format === 'csv' ? toCsv(report) :
+  const text = summaryOnly
+    ? (format === 'json' ? JSON.stringify({ score, counts: findingCounts(report.findings) }, null, 2) : summaryLine(report.findings, score)) + '\n'
+    : checklist ? plain(toChecklist(report)) : format === 'csv' ? toCsv(report) :
     (format === 'json' ? JSON.stringify(report, null, 2) : format === 'sarif' ? JSON.stringify(toSarif(report), null, 2) :
       format === 'table' ? toTable(report) : format === 'html' ? toHtml(report) : plain(withScore(toMarkdown(report), report.score))) + '\n';
   if (values.output === undefined) process.stdout.write(text);

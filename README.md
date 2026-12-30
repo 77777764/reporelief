@@ -140,6 +140,10 @@ does not measure code quality or test coverage.
 `--min-score N` exits 2 when the score is below `N`. It works with every report
 format and without `--score`.
 
+`--summary-only` prints a single triage line with the 0–100 health score, grade
+and finding counts by priority (or `{ score, counts }` when combined with `--json`).
+It works with `--min-score`, `--fail-on`, `--only`, `--skip` and `--output`.
+
 A review with `--changed BASE` compares the merge base with HEAD. It checks
 links against the working tree, including links from unchanged pages.
 Git rename suggestions use paths relative to the scan root and appear only
