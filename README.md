@@ -85,7 +85,7 @@ Requires Node.js 22 or later. Only changed-file reviews need Git.
 After publication on npm, run `npx --yes reporelief` in a project directory.
 The first download requires network access. The audit itself runs offline.
 To try this checkout before publication, run `npm pack` here and then
-`npx --offline --yes --package=/absolute/path/reporelief-1.1.0.tgz reporelief`
+`npx --offline --yes --package=/absolute/path/reporelief-1.2.0.tgz reporelief`
 from the directory to scan. For checks before committing, see [Local Git hooks](#local-git-hooks).
 
 Use `--format table` for a priority summary, `--format json` (or `--json`) for
@@ -228,7 +228,7 @@ tarball with `npm pack` in the RepoRelief checkout, then set these variables in
 the shell from which you commit (use Git Bash on Windows):
 
 ```sh
-export REPORELIEF_PACKAGE="/absolute/path/to/reporelief-1.1.0.tgz"
+export REPORELIEF_PACKAGE="/absolute/path/to/reporelief-1.2.0.tgz"
 export npm_config_offline=true
 ```
 
@@ -300,7 +300,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: brunnojob/reporelief@v1.1.0
+      - uses: brunnojob/reporelief@v1.2.0
         id: audit
         with:
           format: markdown
