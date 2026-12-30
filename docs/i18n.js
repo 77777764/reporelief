@@ -143,6 +143,8 @@ const reportText = {
   'Check that each file belongs in the repository. Add generated files to .gitignore, or track large assets with Git LFS.': 'Verifique se cada arquivo deve estar no repositório. Adicione arquivos gerados ao .gitignore ou use Git LFS para recursos grandes.',
   'Set a line ending rule for files with mixed endings': 'Definir uma regra de fim de linha para arquivos com finais misturados',
   'Add a root .gitattributes with "* text=auto" or an .editorconfig with end_of_line, then normalize these files.': 'Adicione um .gitattributes na raiz com "* text=auto" ou um .editorconfig com end_of_line e depois normalize estes arquivos.',
+  'Set an indentation rule for source files with mixed tabs and spaces': 'Definir uma regra de indentação para arquivos de código com tabulações e espaços misturados',
+  'Add a root .editorconfig with indent_style and indent_size, then normalize indentation in these files.': 'Adicione um .editorconfig na raiz com indent_style e indent_size e depois normalize a indentação nestes arquivos.',
   'Trim trailing whitespace from text files': 'Remover espaços em branco no fim das linhas de arquivos de texto',
   'Remove spaces and tabs at the end of these lines. Many editors can trim trailing whitespace on save.': 'Remova espaços e tabulações no fim destas linhas. Muitos editores conseguem remover espaços em branco à direita ao salvar.',
   'Add a missing final newline to text files': 'Adicionar a quebra de linha final ausente em arquivos de texto',

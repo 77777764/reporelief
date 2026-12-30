@@ -70,6 +70,7 @@
         "files.large": { "$ref": "#/$defs/level" },
         "files.empty": { "$ref": "#/$defs/level" },
         "files.line-endings": { "$ref": "#/$defs/level" },
+        "files.indentation": { "$ref": "#/$defs/level" },
         "files.trailing-whitespace": { "$ref": "#/$defs/level" },
         "files.final-newline": { "$ref": "#/$defs/level" },
         "files.json-duplicate-key": { "$ref": "#/$defs/level" },
