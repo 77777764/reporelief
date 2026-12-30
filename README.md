@@ -183,6 +183,8 @@ Use `--json` or `--changed` separately for the full report or a change review.
 
 `--output FILE` saves the report as UTF-8 and creates missing parent directories. Use a new path for each report. The CLI prints the destination to stderr.
 
+`--no-color` removes ANSI escape codes, such as ones in a scanned file name, from table, Markdown and checklist output. The same happens when `NO_COLOR` is set to a non-empty value or stdout is not a terminal. With `--watch` it also stops the screen from being cleared between audits. JSON, SARIF, HTML, CSV and `--fix-links` diffs are not changed.
+
 `--copy` also puts the report on the clipboard, in the chosen format. It uses `pbcopy` on macOS, `clip` on Windows, and `wl-copy`, `xclip` or `xsel` on Linux. The report is still printed or saved as usual, and messages go to stderr. If no clipboard command works, the CLI says so and the exit status stays the same.
 
 `--changed` uses `git diff BASE...HEAD`. It requires the base revision in the target repository and excludes uncommitted changes. A comparison against the current branch produces no changed files.
