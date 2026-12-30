@@ -258,7 +258,7 @@ export function githubSlug(url) {
   const match = /^(?:git\+)?(?:https?:\/\/(?:www\.)?github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:|github:)([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:[/?#]|$)/i.exec(url.trim());
   return match ? { owner: match[1], name: match[2] } : null;
 }
-const templateWord = /^(?:your[-_]?[a-z0-9_-]*|x{3,})$/i;
+const templateWord = /^(?:your[-_](?:user(?:name)?|owner|org(?:ani[sz]ation)?|repo(?:sitory)?|project|app)|x{3,})$/i;
 const genericWord = /^(?:user(?:name)?|owner|org(?:ani[sz]ation)?|repo(?:sitory)?|project|(?:repo|project|app)[-_]?name)$/i;
 // Template leftovers such as your-username/your-repo or username/repo. With ownerOnly, an
 // owner like your-username is enough; in docs it may be a deliberate fork placeholder.
@@ -305,18 +305,33 @@ export function emptyLinks(entries) {
   return found;
 }
 
-// Destinations of Markdown links, images and reference definitions outside code.
-export function markdownLinkUrls(text) {
+const workflowUrl = /^https?:\/\/(?:www\.)?github\.com\/[\w.-]+\/[\w.-]+\/(?:actions\/workflows|workflows)\//i;
+const isWorkflowBadge = url => workflowUrl.test(url) && /\/badge\.svg(?:[?#]|$)/i.test(url);
+
+// Find badges and the workflow destinations wrapped around them. A plain link
+// to another project's CI can be intentional.
+export function markdownWorkflowBadgeUrls(text) {
   const urls = [];
   for (const [index, line] of visibleMarkdown(withoutComments(text), { inlineCode: true }).entries()) {
     if (/^(?: {4}|\t)/.test(line)) continue;
+    const add = url => urls.push({ line: index + 1, url });
     const definition = line.match(/^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)/);
     if (definition) {
-      urls.push({ line: index + 1, url: definition[1] });
+      if (isWorkflowBadge(definition[1])) add(definition[1]);
       continue;
     }
     const code = line.replace(/(`+).*?\1/g, code => 'x'.repeat(code.length));
-    for (const match of code.matchAll(linkPattern)) urls.push({ line: index + 1, url: (match[3] ?? match[4]).trim() });
+    for (const [, image, label, bracketed, plain] of code.matchAll(linkPattern)) {
+      const url = (bracketed ?? plain).trim();
+      if (isWorkflowBadge(url)) add(url);
+      if (image || !label.includes('![')) continue;
+      for (const [, nestedImage, , nestedBracketed, nestedPlain] of label.matchAll(linkPattern)) {
+        const badge = (nestedBracketed ?? nestedPlain).trim();
+        if (!nestedImage || !isWorkflowBadge(badge)) continue;
+        add(badge);
+        if (workflowUrl.test(url)) add(url);
+      }
+    }
   }
   return urls;
 }

@@ -12,7 +12,7 @@ test('outdated major versions are reported with their lines', () => {
   const text = [
     'jobs:', '  test:', '    steps:',
     '      - uses: actions/checkout@v2',
-    '      - name: Node', '        uses: "actions/setup-node@v3.8.1" # old',
+    '      - name: Node', '        "uses": "actions/setup-node@v3.8.1" # old',
     '      - uses: actions/cache/restore@v3',
     '      - uses: Actions/Upload-Artifact@v3'
   ].join('\r\n');

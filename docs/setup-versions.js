@@ -8,7 +8,7 @@ function readLine(text) {
   return { column: indent.length + dashes.length, item: dashes ? indent.length : -1, rest };
 }
 
-function stepsWithoutVersion(content) {
+export function workflowLines(content) {
   const lines = [];
   let block = -1;
   for (const [index, text] of content.split(/\r\n|\n|\r/).entries()) {
@@ -22,6 +22,11 @@ function stepsWithoutVersion(content) {
     lines.push(line);
   }
 
+  return lines;
+}
+
+function stepsWithoutVersion(content) {
+  const lines = workflowLines(content);
   const missing = [];
   for (const [index, { column, line, rest }] of lines.entries()) {
     const name = rest.match(setupStep)?.[3].toLowerCase();

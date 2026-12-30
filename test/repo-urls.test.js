@@ -19,7 +19,7 @@ test('GitHub slugs are read from URL, git+, ssh and github: forms', () => {
 test('placeholder slugs need a template name, or a generic owner and name', () => {
   for (const slug of ['your-username/your-repo', 'username/repo', 'USERNAME/REPOSITORY', 'acme/your-project', 'acme/repo-name', 'your-org/repository', 'xxx/project-name'])
     assert.ok(placeholderSlug(githubSlug('github:' + slug)), slug);
-  for (const slug of ['acme/tool', 'octocat/Hello-World', 'user-name/tool', 'your-username/reporelief', 'owner/tool'])
+  for (const slug of ['acme/tool', 'octocat/Hello-World', 'user-name/tool', 'your-username/reporelief', 'owner/tool', 'YOURLS/YOURLS', 'acme/yourkit'])
     assert.equal(placeholderSlug(githubSlug('github:' + slug)), false, slug);
   assert.ok(placeholderSlug(githubSlug('github:your-username/reporelief'), { ownerOnly: true }));
 });
@@ -54,10 +54,10 @@ test('package.json URLs that are placeholders or name another repository are fla
   const found = report.findings.filter(f => f.id.startsWith('docs.repo-url'));
   assert.deepEqual(found.map(f => [f.id, f.priority, f.evidence, f.locations]), [
     ['docs.repo-url:package.json:bugs', 'medium',
-      ['package.json: bugs https://github.com/template-co/starter/issues', 'package.json: repository acme/tool'],
+      ['package.json: bugs template-co/starter', 'package.json: repository acme/tool'],
       [{ path: 'package.json', line: 7 }]],
     ['docs.repo-url:packages/web/package.json:repository', 'medium',
-      ['packages/web/package.json: repository github:your-username/web'],
+      ['packages/web/package.json: repository your-username/web'],
       [{ path: 'packages/web/package.json', line: 3 }]],
   ]);
   assert.deepEqual(browserAnalyze(files), analyze(files));
@@ -78,19 +78,30 @@ test('README workflow badges are compared with package.json; other GitHub links 
     'README.md': [
       '[![CI](https://github.com/old-owner/tool/actions/workflows/ci.yml/badge.svg)](https://github.com/old-owner/tool/actions/workflows/ci.yml)',
       '[![Docs](https://github.com/acme/tool/actions/workflows/docs.yml/badge.svg)](https://github.com/acme/tool/actions/workflows/docs.yml)',
-      'Built on [another project](https://github.com/vendor/lib) and [its CI](https://github.com/vendor/lib/blob/main/.github/workflows/ci.yml).',
+      'Built on [another project](https://github.com/vendor/lib) and [its CI](https://github.com/vendor/lib/actions/workflows/ci.yml).',
       '```md',
       '[![CI](https://github.com/example/demo/actions/workflows/ci.yml/badge.svg)](x)',
       '```',
     ].join('\n'),
   };
   assert.deepEqual(ids(files, 'docs.repo-url').map(f => f.evidence), [[
-    'README.md:1: https://github.com/old-owner/tool/actions/workflows/ci.yml',
+    'README.md:1: old-owner/tool',
     'package.json: repository acme/tool',
   ]]);
   assert.deepEqual(ids({ ...files, 'package.json': pkg({}) }, 'docs.repo-url'), []);
   const twoOnOneLine = { ...files, 'README.md': '![A](https://github.com/x/y/actions/workflows/a.yml/badge.svg) ![B](https://github.com/x/y/actions/workflows/b.yml/badge.svg)' };
   assert.equal(ids(twoOnOneLine, 'docs.repo-url').length, 1);
+});
+
+test('a stale badge image is reported even when its surrounding link is correct', () => {
+  const files = {
+    'package.json': pkg({ repository: 'https://github.com/acme/tool' }),
+    'CONTRIBUTING.md': '[![CI](https://github.com/old-owner/tool/actions/workflows/ci.yml/badge.svg?sample=metadata)](https://github.com/acme/tool/actions/workflows/ci.yml)',
+  };
+  assert.deepEqual(ids(files, 'docs.repo-url').map(f => f.evidence), [[
+    'CONTRIBUTING.md:1: old-owner/tool',
+    'package.json: repository acme/tool',
+  ]]);
 });
 
 test('the rule honors severity overrides', () => {

@@ -1,6 +1,7 @@
+import { workflowLines } from './setup-versions.js';
+
 const workflow = /^\.github\/workflows\/[^/]+\.ya?ml$/;
-const usesLine = /^\s*(?:-\s+)?uses:\s*(["']?)([\w.-]+\/[\w.-]+)(?:\/[\w./-]+)?@v?(\d+)(?:\.\d+)*\1\s*(?:#.*)?$/;
-const blockScalar = /^(\s*(?:-\s+)*)[^\s#][^#]*:\s*[|>][-+\d]*\s*(?:#.*)?$/;
+const usesLine = /^(["']?)uses\1\s*:\s*(["']?)([\w.-]+\/[\w.-]+)(?:\/[\w./-]+)?@v?(\d+)(?:\.\d+)*\2\s*(?:#.*)?$/;
 
 // The first major of each action that does not need Node.js 12 or 16, taken from
 // "runs.using" in its action.yml. GitHub has retired both runtimes.
@@ -30,15 +31,10 @@ export function outdatedActions(entries) {
   for (const [path, text] of entries) {
     if (!workflow.test(path)) continue;
     const uses = [];
-    let block = -1;
-    for (const [index, line] of text.split(/\r\n|\n|\r/).entries()) {
-      if (!line.trim()) continue;
-      // The text of a multi-line script is not workflow syntax.
-      if (block !== -1 && line.search(/\S/) > block) continue;
-      block = blockScalar.exec(line)?.[1].length ?? -1;
-      const [, , action, major] = usesLine.exec(line) ?? [];
+    for (const { line, rest } of workflowLines(text)) {
+      const [, , , action, major] = usesLine.exec(rest) ?? [];
       const since = supportedSince.get(action?.toLowerCase());
-      if (since && Number(major) < since) uses.push({ line: index + 1, action, major: Number(major), since });
+      if (since && Number(major) < since) uses.push({ line, action, major: Number(major), since });
     }
     if (uses.length) outdated.push({ path, uses });
   }

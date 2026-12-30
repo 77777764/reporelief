@@ -2,7 +2,7 @@ import { configName, matchesPart, parseConfig } from './config.js';
 import { undocumentedEnvKeys } from './env-keys.js';
 import { duplicateJsonKeys } from './json-keys.js';
 import { fenceProblems } from './markdown-fences.js';
-import { emptyLinks, githubSlug, leakedLocalPaths, markdownLinkUrls, missingMarkdownLinks, orphanedDocs, placeholderSlug, staleInlineCodePaths } from './markdown-links.js';
+import { emptyLinks, githubSlug, leakedLocalPaths, markdownWorkflowBadgeUrls, missingMarkdownLinks, orphanedDocs, placeholderSlug, staleInlineCodePaths } from './markdown-links.js';
 import { unversionedSetups } from './setup-versions.js';
 import { staleCopyrights, staleVersions } from './stale-text.js';
 import { outdatedActions } from './workflow-actions.js';
@@ -174,7 +174,10 @@ const licenseTexts = [
   ['BSD-3-Clause', /Redistribution and use in source and binary forms, with or without modification, are permitted.*Neither the name/i],
   ['BSD-2-Clause', /Redistribution and use in source and binary forms, with or without modification, are permitted/i]
 ];
-const identifyLicense = text => licenseTexts.find(([, pattern]) => pattern.test(text.replace(/\s+/g, ' ')))?.[0];
+function identifyLicense(text) {
+  const normalized = text.replace(/\s+/g, ' ');
+  return licenseTexts.find(([, pattern]) => pattern.test(normalized))?.[0];
+}
 // Compare spellings such as "Apache 2.0", "GPLv3" and "GPL-3.0-or-later" by family and version.
 const licenseKey = id => id.toUpperCase().replace(/-ONLY$|-OR-LATER$|\+$/, '').replace(/\bLICEN[CS]E\b/g, '')
   .replace(/[^A-Z0-9.]/g, '').replace(/V(?=\d)/g, '').replace(/\.0(?=$|[A-Z])/g, '');
@@ -183,7 +186,7 @@ const licenseKey = id => id.toUpperCase().replace(/-ONLY$|-OR-LATER$|\+$/, '').r
 function declaredLicense(manifest) {
   const value = typeof manifest.license === 'string' ? manifest.license
     : typeof manifest.license?.type === 'string' ? manifest.license.type : null;
-  if (!value || /\b(?:OR|AND|WITH)\b|[()]|^UNLICENSED$|^SEE LICEN[CS]E IN\b/i.test(value.trim())) return null;
+  if (!value || /\s(?:OR|AND|WITH)\s|[()]|^UNLICENSED$|^SEE LICEN[CS]E IN\b/i.test(value.trim())) return null;
   // A family without a version, such as "BSD" or "GPL", does not name one text.
   return /^(?:A?GPL|LGPL|BSD|MPL|APACHE)$/.test(licenseKey(value)) ? null : value.trim();
 }
@@ -465,17 +468,19 @@ export function analyze(
     );
   }
 
+  const manifests = new Map(entries
+    .filter(([path]) => /(?:^|\/)package\.json$/.test(path))
+    .map(([path, content]) => [path, { content, manifest: parseManifest(content) }]));
   const versionFiles = new Set(inventory.filter(path =>
     /(?:^|\/)(?:package\.json|\.nvmrc|\.node-version)$/.test(path) && !directories.has(path) && !knownDirs.has(path)));
   // Check each supplied declaration once, even when many workspace packages share it.
   for (const [path, content] of entries) {
     if (!versionFiles.has(path)) continue;
-    const version = /(?:^|\/)package\.json$/.test(path) ? parseManifest(content)?.engines?.node : content;
+    const version = manifests.has(path) ? manifests.get(path).manifest?.engines?.node : content;
     if (typeof version !== 'string' || !version.trim()) versionFiles.delete(path);
   }
   // Inspect declared commands only. Presence is a readiness hint, not proof that a check passes.
-  for (const [path, content] of entries.filter(([path]) => /(?:^|\/)package\.json$/.test(path))) {
-    const manifest = parseManifest(content);
+  for (const [path, { manifest }] of manifests) {
     if (!manifest) continue;
     const scripts = manifest.scripts && typeof manifest.scripts === 'object' && !Array.isArray(manifest.scripts) ? manifest.scripts : {};
     const script = name => Object.hasOwn(scripts, name) && typeof scripts[name] === 'string' ? scripts[name].trim() : '';
@@ -534,16 +539,20 @@ export function analyze(
   }
 
   // A license field that names another license than the text next to it.
-  const licenseFiles = entries.filter(([path]) => /(?:^|\/)(?:license|copying)(?:\.[^/]+)?$/i.test(path));
-  for (const [path, content] of entries.filter(([path]) => /(?:^|\/)package\.json$/.test(path))) {
-    const manifest = parseManifest(content);
+  const parentDirectory = path => path.slice(0, path.lastIndexOf('/') + 1);
+  const licensesByDirectory = new Map();
+  for (const [path, content] of entries) {
+    if (!/(?:^|\/)(?:license|copying)(?:\.[^/]+)?$/i.test(path)) continue;
+    const detected = identifyLicense(content);
+    if (!detected) continue;
+    const directory = parentDirectory(path);
+    if (!licensesByDirectory.has(directory)) licensesByDirectory.set(directory, []);
+    licensesByDirectory.get(directory).push([path, detected]);
+  }
+  for (const [path, { content, manifest }] of manifests) {
     const declared = manifest && declaredLicense(manifest);
     if (!declared) continue;
-    const directory = path.slice(0, path.lastIndexOf('/') + 1);
-    const texts = licenseFiles
-      .filter(([file]) => file.startsWith(directory) && !file.slice(directory.length).includes('/'))
-      .map(([file, text]) => [file, identifyLicense(text)])
-      .filter(([, detected]) => detected);
+    const texts = licensesByDirectory.get(parentDirectory(path)) ?? [];
     if (!texts.length || texts.some(([, detected]) => licenseKey(detected) === licenseKey(declared))) continue;
     const line = content.split(/\r?\n/).findIndex(text => /^\s*"license"\s*:/.test(text)) + 1;
     add(
@@ -559,9 +568,9 @@ export function analyze(
   // GitHub URLs left from a template, or pointing at another repository than package.json.
   const fieldLine = (content, key) => content.split(/\r?\n/).findIndex(text => /^\s*"(\w+)"\s*:/.exec(text)?.[1] === key) + 1;
   const urlOf = value => typeof value === 'string' ? value : typeof value?.url === 'string' ? value.url : null;
+  const slugText = ({ owner, name }) => owner + '/' + name;
   let repositorySlug = null;
-  for (const [path, content] of entries.filter(([path]) => /(?:^|\/)package\.json$/.test(path))) {
-    const manifest = parseManifest(content);
+  for (const [path, { content, manifest }] of manifests) {
     if (!manifest) continue;
     const repository = urlOf(manifest.repository);
     // npm also accepts the "owner/name" shorthand for a GitHub repository.
@@ -571,28 +580,31 @@ export function analyze(
       if (!slug) continue;
       const line = fieldLine(content, key);
       const other = path === 'package.json' && key !== 'repository' && own && !placeholderSlug(own, { ownerOnly: true }) &&
-        `${slug.owner}/${slug.name}`.toLowerCase() !== `${own.owner}/${own.name}`.toLowerCase();
+        slugText(slug).toLowerCase() !== slugText(own).toLowerCase();
       if (placeholderSlug(slug, { ownerOnly: true }) || other) {
         add(`docs.repo-url:${path}:${key}`, 'medium', 'Correct a GitHub repository URL',
-          [`${path}: ${key} ${url.trim()}`, ...(other ? [`${path}: repository ${own.owner}/${own.name}`] : [])],
+          [`${path}: ${key} ${slugText(slug)}`, ...(other ? [`${path}: repository ${own.owner}/${own.name}`] : [])],
           'Point the URL at this repository. A placeholder or another repository usually remains from a template, a fork or a rename.',
           [line ? { path, line } : { path }]);
       }
     }
     if (path === 'package.json' && own && !placeholderSlug(own, { ownerOnly: true })) repositorySlug = own;
   }
-  // GitHub Actions badges and workflow links in the README name the repository itself.
-  if (readme && /\.md$/i.test(readme[0]) && repositorySlug) {
-    const reported = new Set();
-    for (const { line, url } of markdownLinkUrls(readme[1])) {
-      if (reported.has(line)) continue;
-      const slug = /^https?:\/\/(?:www\.)?github\.com\/[\w.-]+\/[\w.-]+\/(?:actions\/workflows|workflows)\//i.test(url) && githubSlug(url);
-      if (!slug || `${slug.owner}/${slug.name}`.toLowerCase() === `${repositorySlug.owner}/${repositorySlug.name}`.toLowerCase()) continue;
-      add(`docs.repo-url:${readme[0]}:${line}`, 'medium', 'Correct a GitHub repository URL',
-        [`${readme[0]}:${line}: ${url}`, `package.json: repository ${repositorySlug.owner}/${repositorySlug.name}`],
-        'Point the URL at this repository. A placeholder or another repository usually remains from a template, a fork or a rename.',
-        [{ path: readme[0], line }]);
-      reported.add(line);
+  // Compare self-identifying workflow badges in root documentation.
+  if (repositorySlug) {
+    for (const [path, content] of entries) {
+      if (!/^(?:readme|contributing)\.(?:md|markdown)$/i.test(path)) continue;
+      const reported = new Set();
+      for (const { line, url } of markdownWorkflowBadgeUrls(content)) {
+        if (reported.has(line)) continue;
+        const slug = githubSlug(url);
+        if (!slug || slugText(slug).toLowerCase() === slugText(repositorySlug).toLowerCase()) continue;
+        add(`docs.repo-url:${path}:${line}`, 'medium', 'Correct a GitHub repository URL',
+          [`${path}:${line}: ${slugText(slug)}`, `package.json: repository ${slugText(repositorySlug)}`],
+          'Point the URL at this repository. A placeholder or another repository usually remains from a template, a fork or a rename.',
+          [{ path, line }]);
+        reported.add(line);
+      }
     }
   }
 

@@ -70,7 +70,7 @@ test('common license texts are recognized and matched across SPDX spellings', ()
     ['GPLv3', gpl3], ['LGPL-3.0-or-later', lgpl3], ['BSD-3-Clause', bsd(true)], ['BSD-2-Clause', bsd(false)],
   ]) assert.deepEqual(mismatches({ 'package.json': manifest(license), 'LICENSE.md': text }), [], license);
   for (const [license, text] of [
-    ['MIT', isc], ['ISC', zeroBsd], ['Apache-2.0', mit], ['GPL-2.0', gpl3], ['GPL-3.0', lgpl3],
+    ['MIT', isc], ['ISC', zeroBsd], ['Apache-2.0', mit], ['GPL-3.0-or-later', mit], ['GPL-2.0', gpl3], ['GPL-3.0', lgpl3],
     ['BSD-2-Clause', bsd(true)], ['BSD-3-Clause', bsd(false)], ['CC0-1.0', mit],
   ]) assert.equal(mismatches({ 'package.json': manifest(license), LICENSE: text }).length, 1, license);
   assert.equal(mismatches({ 'package.json': JSON.stringify({ license: { type: 'ISC' } }), LICENSE: mit }).length, 1);
