@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { execFile, execFileSync } from 'node:child_process';
 import { configName, maxConfigBytes, parseConfig, ruleIds, rules } from '../src/config.js';
 import { analyze, toMarkdown } from '../src/analyze.js';
+import { toCsv } from '../src/csv.js';
 import { toSarif } from '../src/sarif.js';
 import { toHtml } from '../src/html.js';
 import { healthScore, scoreSummary } from '../src/score.js';
@@ -52,7 +53,7 @@ try {
 }
 const { values, positionals } = parsed;
 if (values.help) {
-  console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif|html] [--changed BASE | --diff-only]
+  console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif|html|csv] [--changed BASE | --diff-only]
                    [--fail-on high|medium|low] [--score] [--min-score 0-100]
                    [--only RULE[,RULE...]] [--skip RULE[,RULE...]]
                    [--json] [--config PATH] [--output FILE] [--copy]
@@ -65,6 +66,7 @@ if (values.help) {
 --copy also puts the report on the clipboard with pbcopy, clip, wl-copy, xclip or xsel.
 --config PATH overrides the default .reporeliefrc.json in the scanned directory.
 Default output is Markdown. --json aliases --format json.
+--format csv writes severity,rule_id,file,line,message with one row per finding location.
 --format html writes one self-contained report with search and severity filters.
 --fail-on exits 2 for findings at or above the threshold.
 --diff-only scans staged and unstaged tracked files using their working-tree contents.
@@ -124,11 +126,12 @@ if (checklist) {
   }
 }
 if (values.json && format !== 'json') usageError('Conflicting output formats');
-if (!['json', 'markdown', 'table', 'sarif', 'html'].includes(format)) usageError('Invalid --format');
+if (!['json', 'markdown', 'table', 'sarif', 'html', 'csv'].includes(format)) usageError('Invalid --format');
 if (threshold !== undefined && !priorities.includes(threshold)) usageError('Invalid --fail-on');
 const minScore = values['min-score'];
 if (minScore !== undefined && !/^(?:100|[1-9]?\d)$/.test(minScore)) usageError('--min-score requires a whole number from 0 to 100');
 if (values.score && format === 'sarif') usageError('--score cannot be added to a SARIF report. Use --min-score to check it.');
+if (values.score && format === 'csv') usageError('--score cannot be added to a CSV report. Use --min-score to check it.');
 if (values['list-rules']) {
   for (const key of ['changed', 'diff-only', 'fail-on', 'score', 'min-score', 'force', 'config', 'output', 'copy', 'only', 'skip']) {
     if (key in values) usageError('--' + key + ' and --list-rules cannot be used together.');
@@ -450,12 +453,12 @@ async function report(scope) {
   const { changed, renames } = scope === null ? readChanges(values.changed) : { changed: [...scope], renames: new Map() };
   skipManagedFiles();
   const report = analyze(files, changed, availablePaths, renames, config, {
-    includeLocations: format === 'sarif' || format === 'html', currentYear: new Date().getFullYear(),
+    includeLocations: ['sarif', 'html', 'csv'].includes(format), currentYear: new Date().getFullYear(),
     scoped: scope !== null, sizes, directories
   });
   const score = healthScore(report.findings);
   if (values.score) report.score = score;
-  const text = checklist ? toChecklist(report) :
+  const text = checklist ? toChecklist(report) : format === 'csv' ? toCsv(report) :
     (format === 'json' ? JSON.stringify(report, null, 2) : format === 'sarif' ? JSON.stringify(toSarif(report), null, 2) :
       format === 'table' ? toTable(report) : format === 'html' ? toHtml(report) : withScore(toMarkdown(report), report.score)) + '\n';
   if (values.output === undefined) process.stdout.write(text);
