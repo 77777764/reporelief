@@ -109,6 +109,8 @@ const reportText = {
   'Document community behavior expectations and reporting channels.': 'Documente as expectativas de comportamento da comunidade e os canais de denúncia.',
   'Review modules without matching test names': 'Revisar módulos sem nomes de testes correspondentes',
   'Check existing integration coverage first; add behavior tests for uncovered boundaries and failure paths. Filename and directory matching is a heuristic, not coverage.': 'Verifique primeiro a cobertura de integração existente; adicione testes de comportamento para limites e falhas não cobertos. A correspondência de nomes e diretórios é uma heurística, não uma medição de cobertura.',
+  'Review common .gitignore entries': 'Revisar entradas comuns do .gitignore',
+  'Add the listed patterns to the root .gitignore if they apply to this project.': 'Adicione os padrões listados ao .gitignore da raiz se forem aplicáveis ao projeto.',
   'Review unusually large files': 'Revisar arquivos de tamanho incomum',
   'Check that each file belongs in the repository. Add generated files to .gitignore, or track large assets with Git LFS.': 'Verifique se cada arquivo deve estar no repositório. Adicione arquivos gerados ao .gitignore ou use Git LFS para recursos grandes.',
   'Set a line ending rule for files with mixed endings': 'Definir uma regra de fim de linha para arquivos com finais misturados',

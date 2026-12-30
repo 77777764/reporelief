@@ -14,6 +14,28 @@ const found = (id, files, { sizes, config, paths } = {}) =>
   analyze(files, [], paths, undefined, config && parseConfig(JSON.stringify(config)), { sizes }).findings.filter(f => f.id === id);
 const MB = 1000000;
 
+test('root .gitignore reports missing patterns together without echoing file contents', () => {
+  const files = {
+    '.gitignore': '# Thumbs.db\n.DS_Store\nnode_modules/\n.env.*\nprivate.txt\n',
+    'sub/.gitignore': '.env\nThumbs.db\n'
+  };
+  const [finding, ...rest] = found('files.gitignore', files);
+  assert.deepEqual(rest, []);
+  assert.equal(finding.priority, 'low');
+  assert.deepEqual(finding.evidence, ['Thumbs.db', '.env']);
+  assert.deepEqual(found('files.gitignore', files, { config: { ignore: ['.gitignore'] } }), []);
+  assert.deepEqual(found('files.gitignore', files, { config: { severity: { 'files.gitignore': 'off' } } }), []);
+});
+
+test('root .gitignore accepts common equivalents and respects the last matching rule', () => {
+  const check = text => found('files.gitignore', { '.gitignore': text });
+  const clean = '/.DS_Store\r\n*.db\r\n**/node_modules\r\n.env*\r\n!.env.example\r\n';
+  assert.deepEqual(check(clean), []);
+  assert.deepEqual(check(clean + '!.env\n')[0].evidence, ['.env']);
+  assert.deepEqual(check(clean + '!.env\n/.env\n'), []);
+  assert.deepEqual(found('files.gitignore', { 'sub/.gitignore': '' }), []);
+});
+
 test('files above the limit are one low finding, largest first', () => {
   const sizes = new Map([['media/a.png', 5 * MB + 1], ['media\\b.bin', 15.2 * MB], ['ok.zip', 5 * MB]]);
   const [finding, ...rest] = found('files.large', {}, { sizes });
@@ -140,4 +162,13 @@ test('the CLI reads sizes without contents and skips ignored, LFS and dependency
   const uris = audit('--format', 'sarif').runs[0].results.filter(r => r.ruleId === 'files.large')
     .map(r => r.locations[0].physicalLocation.artifactLocation.uri).sort();
   assert.deepEqual(uris, ['data%20%C3%BC.bin', 'demo.png']);
+});
+
+test('root .gitignore distinguishes the directory from its descendants', () => {
+  const checked = patterns => found('files.gitignore', {
+    '.gitignore': ['.DS_Store', 'Thumbs.db', '.env', ...patterns, ''].join('\n')
+  });
+  assert.deepEqual(checked(['node_modules/', '!node_modules/**']), []);
+  assert.deepEqual(checked(['node_modules/**', '!node_modules/']), []);
+  assert.deepEqual(checked(['node_modules/**', '!node_modules/**'])[0].evidence, ['node_modules/']);
 });
