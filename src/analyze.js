@@ -2,9 +2,10 @@ import { configName, matchesPart, parseConfig } from './config.js';
 import { undocumentedEnvKeys } from './env-keys.js';
 import { duplicateJsonKeys } from './json-keys.js';
 import { fenceProblems } from './markdown-fences.js';
-import { emptyLinks, leakedLocalPaths, missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
+import { emptyLinks, githubSlug, leakedLocalPaths, markdownWorkflowBadgeUrls, missingMarkdownLinks, orphanedDocs, placeholderSlug, staleInlineCodePaths } from './markdown-links.js';
 import { unversionedSetups } from './setup-versions.js';
 import { staleCopyrights, staleVersions } from './stale-text.js';
+import { outdatedActions } from './workflow-actions.js';
 
 const sourcePattern =
   /\.(?:[cm]?[jt]sx?|py|go|rs|java|cs|cpp|c|h|rb|php|swift|kt)$/i;
@@ -156,6 +157,43 @@ function parseManifest(content) {
   } catch { return null; }
 }
 
+// Distinctive sentences of common license texts, checked in order on text with
+// collapsed whitespace. A text that matches none of them is not compared.
+const licenseTexts = [
+  ['AGPL-3.0', /GNU AFFERO GENERAL PUBLIC LICENSE Version 3\b/i],
+  ['LGPL-3.0', /GNU LESSER GENERAL PUBLIC LICENSE Version 3\b/i],
+  ['LGPL-2.1', /GNU LESSER GENERAL PUBLIC LICENSE Version 2\.1\b/i],
+  ['GPL-3.0', /GNU GENERAL PUBLIC LICENSE Version 3\b/i],
+  ['GPL-2.0', /GNU GENERAL PUBLIC LICENSE Version 2\b/i],
+  ['Apache-2.0', /Apache License,? Version 2\.0\b/i],
+  ['MPL-2.0', /Mozilla Public License,? Version 2\.0\b/i],
+  ['Unlicense', /This is free and unencumbered software released into the public domain/i],
+  ['MIT', /Permission is hereby granted, free of charge, to any person obtaining a copy.*The above copyright notice and this permission notice shall be included/i],
+  ['ISC', /Permission to use, copy, modify, and(?:\/or)? distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice/i],
+  ['0BSD', /Permission to use, copy, modify, and(?:\/or)? distribute this software for any purpose with or without fee is hereby granted/i],
+  ['BSD-3-Clause', /Redistribution and use in source and binary forms, with or without modification, are permitted.*Neither the name/i],
+  ['BSD-2-Clause', /Redistribution and use in source and binary forms, with or without modification, are permitted/i]
+];
+function identifyLicense(text) {
+  const normalized = text.replace(/\s+/g, ' ');
+  return licenseTexts.find(([, pattern]) => pattern.test(normalized))?.[0];
+}
+// Compare spellings such as "Apache 2.0", "GPLv3" and "GPL-3.0-or-later" by family and version.
+const licenseKey = id => id.toUpperCase().replace(/-ONLY$|-OR-LATER$|\+$/, '').replace(/\bLICEN[CS]E\b/g, '')
+  .replace(/[^A-Z0-9.]/g, '').replace(/V(?=\d)/g, '').replace(/\.0(?=$|[A-Z])/g, '');
+
+// The license a package.json names, or null when it cannot be compared with one text.
+function declaredLicense(manifest) {
+  const value = typeof manifest.license === 'string' ? manifest.license
+    : typeof manifest.license?.type === 'string' ? manifest.license.type : null;
+  if (!value || /\s(?:OR|AND|WITH)\s|[()]|^UNLICENSED$|^SEE LICEN[CS]E IN\b/i.test(value.trim())) return null;
+  // A family without a version, such as "BSD" or "GPL", does not name one text.
+  return /^(?:A?GPL|LGPL|BSD|MPL|APACHE)$/.test(licenseKey(value)) ? null : value.trim();
+}
+// A marker that names #123, a KEY-123 ticket or an issues/123 URL is already tracked.
+// Encodings and algorithms such as UTF-8 or SHA-256 look like keys but are not tickets.
+const issueReference = /(?<![\w&])#\d+\b|\/issues\/\d+\b|\b(?!(?:UTF|UCS|ISO|SHA|AES|RSA|MD|ES|ECMA|HTTP|TLS|SSL|IPV)-)[A-Z][A-Z0-9]+-\d+\b/;
+
 // Look for a Node.js version next to a package.json and in the directories above it,
 // so a workspace root covers its packages. A listed file that was not read counts as declared.
 function declaresNodeVersion(packagePath, versionFiles) {
@@ -268,6 +306,17 @@ export function analyze(
       [`${path}:${line}: ${link} ${problem}`],
       'Add the missing text or the real URL, or remove the link.',
       [{ path, line }]
+    );
+  }
+
+  for (const { source, line, path } of staleInlineCodePaths(entries, inventory)) {
+    add(
+      `docs.stale-path:${source}:${line}:${path}`,
+      'low',
+      'Update a path in inline code that no longer exists',
+      [`${source}:${line}: ${path}`],
+      'Point the documentation at the current file, or remove the reference. Paths are read from the repository root and only local existence is checked.',
+      [{ path: source, line }]
     );
   }
 
@@ -408,17 +457,30 @@ export function analyze(
     );
   }
 
+  for (const { path, uses } of outdatedActions(entries)) {
+    add(
+      `ci.action-version:${path}`,
+      'medium',
+      'Update outdated GitHub Actions',
+      uses.map(({ line, action, major, since }) => `${path}:${line}: ${action}@v${major} -> v${since}`),
+      'These major versions need a Node.js runtime that GitHub has retired. Check each action for its latest major release and read its release notes before updating.',
+      uses.map(({ line }) => ({ path, line }))
+    );
+  }
+
+  const manifests = new Map(entries
+    .filter(([path]) => /(?:^|\/)package\.json$/.test(path))
+    .map(([path, content]) => [path, { content, manifest: parseManifest(content) }]));
   const versionFiles = new Set(inventory.filter(path =>
     /(?:^|\/)(?:package\.json|\.nvmrc|\.node-version)$/.test(path) && !directories.has(path) && !knownDirs.has(path)));
   // Check each supplied declaration once, even when many workspace packages share it.
   for (const [path, content] of entries) {
     if (!versionFiles.has(path)) continue;
-    const version = /(?:^|\/)package\.json$/.test(path) ? parseManifest(content)?.engines?.node : content;
+    const version = manifests.has(path) ? manifests.get(path).manifest?.engines?.node : content;
     if (typeof version !== 'string' || !version.trim()) versionFiles.delete(path);
   }
   // Inspect declared commands only. Presence is a readiness hint, not proof that a check passes.
-  for (const [path, content] of entries.filter(([path]) => /(?:^|\/)package\.json$/.test(path))) {
-    const manifest = parseManifest(content);
+  for (const [path, { manifest }] of manifests) {
     if (!manifest) continue;
     const scripts = manifest.scripts && typeof manifest.scripts === 'object' && !Array.isArray(manifest.scripts) ? manifest.scripts : {};
     const script = name => Object.hasOwn(scripts, name) && typeof scripts[name] === 'string' ? scripts[name].trim() : '';
@@ -474,6 +536,76 @@ export function analyze(
       ['No root license file found'],
       'Choose and add a license appropriate to the project.'
     );
+  }
+
+  // A license field that names another license than the text next to it.
+  const parentDirectory = path => path.slice(0, path.lastIndexOf('/') + 1);
+  const licensesByDirectory = new Map();
+  for (const [path, content] of entries) {
+    if (!/(?:^|\/)(?:license|copying)(?:\.[^/]+)?$/i.test(path)) continue;
+    const detected = identifyLicense(content);
+    if (!detected) continue;
+    const directory = parentDirectory(path);
+    if (!licensesByDirectory.has(directory)) licensesByDirectory.set(directory, []);
+    licensesByDirectory.get(directory).push([path, detected]);
+  }
+  for (const [path, { content, manifest }] of manifests) {
+    const declared = manifest && declaredLicense(manifest);
+    if (!declared) continue;
+    const texts = licensesByDirectory.get(parentDirectory(path)) ?? [];
+    if (!texts.length || texts.some(([, detected]) => licenseKey(detected) === licenseKey(declared))) continue;
+    const line = content.split(/\r?\n/).findIndex(text => /^\s*"license"\s*:/.test(text)) + 1;
+    add(
+      `license.mismatch:${path}`,
+      'medium',
+      'Align the declared license with the license file',
+      [`${path}: "license": "${declared}"`, ...texts.map(([file, detected]) => `${file}: ${detected}`)],
+      'Update the license field or the license file so both name the same license. Only common license texts are recognized; review modified texts manually.',
+      [line ? { path, line } : { path }]
+    );
+  }
+
+  // GitHub URLs left from a template, or pointing at another repository than package.json.
+  const fieldLine = (content, key) => content.split(/\r?\n/).findIndex(text => /^\s*"(\w+)"\s*:/.exec(text)?.[1] === key) + 1;
+  const urlOf = value => typeof value === 'string' ? value : typeof value?.url === 'string' ? value.url : null;
+  const slugText = ({ owner, name }) => owner + '/' + name;
+  let repositorySlug = null;
+  for (const [path, { content, manifest }] of manifests) {
+    if (!manifest) continue;
+    const repository = urlOf(manifest.repository);
+    // npm also accepts the "owner/name" shorthand for a GitHub repository.
+    const own = repository && (githubSlug(repository) ?? githubSlug(/^[\w.-]+\/[\w.-]+$/.test(repository.trim()) ? `github:${repository}` : ''));
+    for (const [key, url] of [['repository', repository], ['bugs', urlOf(manifest.bugs)], ['homepage', urlOf(manifest.homepage)]]) {
+      const slug = url && (key === 'repository' ? own : githubSlug(url));
+      if (!slug) continue;
+      const line = fieldLine(content, key);
+      const other = path === 'package.json' && key !== 'repository' && own && !placeholderSlug(own, { ownerOnly: true }) &&
+        slugText(slug).toLowerCase() !== slugText(own).toLowerCase();
+      if (placeholderSlug(slug, { ownerOnly: true }) || other) {
+        add(`docs.repo-url:${path}:${key}`, 'medium', 'Correct a GitHub repository URL',
+          [`${path}: ${key} ${slugText(slug)}`, ...(other ? [`${path}: repository ${own.owner}/${own.name}`] : [])],
+          'Point the URL at this repository. A placeholder or another repository usually remains from a template, a fork or a rename.',
+          [line ? { path, line } : { path }]);
+      }
+    }
+    if (path === 'package.json' && own && !placeholderSlug(own, { ownerOnly: true })) repositorySlug = own;
+  }
+  // Compare self-identifying workflow badges in root documentation.
+  if (repositorySlug) {
+    for (const [path, content] of entries) {
+      if (!/^(?:readme|contributing)\.(?:md|markdown)$/i.test(path)) continue;
+      const reported = new Set();
+      for (const { line, url } of markdownWorkflowBadgeUrls(content)) {
+        if (reported.has(line)) continue;
+        const slug = githubSlug(url);
+        if (!slug || slugText(slug).toLowerCase() === slugText(repositorySlug).toLowerCase()) continue;
+        add(`docs.repo-url:${path}:${line}`, 'medium', 'Correct a GitHub repository URL',
+          [`${path}:${line}: ${slugText(slug)}`, `package.json: repository ${slugText(repositorySlug)}`],
+          'Point the URL at this repository. A placeholder or another repository usually remains from a template, a fork or a rename.',
+          [{ path, line }]);
+        reported.add(line);
+      }
+    }
   }
 
   // Community files are readiness suggestions, not a review of their contents.
@@ -544,6 +676,25 @@ export function analyze(
       large.map(([path, size]) => `${path}: ${(size / 1000000).toFixed(1)} MB`),
       'Check that each file belongs in the repository. Add generated files to .gitignore, or track large assets with Git LFS.',
       large.map(([path]) => ({ path }))
+    );
+  }
+
+  // A zero-byte file under docs/ or scripts/ is usually a leftover placeholder. Dotfiles
+  // such as .gitkeep, __init__.py and py.typed are empty on purpose. Elsewhere, presence
+  // checks such as the community files do not review contents.
+  const empty = entries
+    .filter(([path, content]) => content === '' && /(?:^|\/)(?:docs?|scripts)\//.test(path) &&
+      !/(?:^|\/)(?:\.[^/]*|__init__\.py|py\.typed)$/.test(path))
+    .map(([path]) => path)
+    .sort();
+  if (empty.length) {
+    add(
+      'files.empty',
+      'low',
+      'Review empty files',
+      empty,
+      'Add the intended content or remove each file. Marker files such as .gitkeep and __init__.py are not listed.',
+      empty.map(path => ({ path }))
     );
   }
 
@@ -623,7 +774,7 @@ export function analyze(
     const markerLocations = [];
 
     for (let index = 0; index < lines.length; index++) {
-      if (/\b(?:TODO|FIXME|HACK)\b/.test(lines[index])) {
+      if (/\b(?:TODO|FIXME|HACK)\b/.test(lines[index]) && !issueReference.test(lines[index])) {
         markers.push(`${path}:${index + 1}`);
         if (includeLocations) markerLocations.push({ path, line: index + 1 });
       }

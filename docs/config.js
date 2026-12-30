@@ -11,6 +11,8 @@ export const rules = [
   { id: 'docs.link', severity: 'medium', description: 'Markdown link to a missing local target' },
   { id: 'docs.anchor', severity: 'medium', description: 'Markdown link to a missing heading anchor' },
   { id: 'docs.empty-link', severity: 'medium', description: 'Markdown link with a placeholder destination' },
+  { id: 'docs.stale-path', severity: 'low', description: 'Inline code path in Markdown that no longer exists' },
+  { id: 'docs.repo-url', severity: 'medium', description: 'GitHub URL with a placeholder or another repository than package.json' },
   { id: 'docs.orphan', severity: 'low', description: 'Doc page that no other page links to' },
   { id: 'docs.local-paths', severity: 'medium', description: 'Leaked personal absolute path in documentation' },
   { id: 'docs.fence', severity: 'medium', description: 'Unclosed Markdown code fence' },
@@ -25,19 +27,22 @@ export const rules = [
   { id: 'ci.npm-script-path', severity: 'medium', description: 'npm script with a missing local target' },
   { id: 'ci.node-version', severity: 'low', description: 'No supported Node.js version declared' },
   { id: 'ci.setup-version', severity: 'low', description: 'Workflow setup step without a runtime version' },
+  { id: 'ci.action-version', severity: 'medium', description: 'Outdated major version of a GitHub Action' },
   { id: 'license.missing', severity: 'medium', description: 'No root license file found' },
+  { id: 'license.mismatch', severity: 'medium', description: 'package.json license differs from the license file next to it' },
   { id: 'community.contributing', severity: 'low', description: 'No CONTRIBUTING.md in the root or .github/' },
   { id: 'community.security', severity: 'low', description: 'No SECURITY.md in the root or .github/' },
   { id: 'community.code-of-conduct', severity: 'low', description: 'No CODE_OF_CONDUCT.md in the root or .github/' },
   { id: 'tests.mapping', severity: 'medium', description: 'Source module without a matching test name' },
   { id: 'files.gitignore', severity: 'low', description: 'Common patterns missing from the root .gitignore' },
   { id: 'files.large', severity: 'low', description: 'File over the maxFileSizeMB limit' },
+  { id: 'files.empty', severity: 'low', description: 'Zero-byte file in docs/ or scripts/ other than a marker such as .gitkeep' },
   { id: 'files.line-endings', severity: 'low', description: 'Mixed CRLF and LF endings with no line-ending rule file' },
   { id: 'files.trailing-whitespace', severity: 'low', description: 'Trailing whitespace in text files' },
   { id: 'files.final-newline', severity: 'low', description: 'Text file missing its final newline' },
   { id: 'files.json-duplicate-key', severity: 'medium', description: 'Duplicate keys in a JSON file' },
   { id: 'size', severity: 'medium', description: 'Source file over 400 lines' },
-  { id: 'debt', severity: 'low', description: 'TODO, FIXME or HACK markers in source files' }
+  { id: 'debt', severity: 'low', description: 'TODO, FIXME or HACK markers in source files without an issue reference' }
 ];
 export const ruleIds = rules.map(rule => rule.id);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);

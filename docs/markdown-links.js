@@ -253,6 +253,25 @@ const linkPattern = /(?<!\\)(!?)\[((?:!\[[^[\]]*\](?:\([^()]*\))?|\\.|[^[\]\\])*
 // Domains reserved for examples (RFC 2606).
 const placeholderUrl = /^https?:\/\/(?:[\w-]+\.)*example\.(?:com|net|org)(?![\w.-])/i;
 
+// The owner and name of a GitHub repository URL, including git+, ssh and github: forms.
+export function githubSlug(url) {
+  const match = /^(?:git\+)?(?:https?:\/\/(?:www\.)?github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:|github:)([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:[/?#]|$)/i.exec(url.trim());
+  return match ? { owner: match[1], name: match[2] } : null;
+}
+const templateWord = /^(?:your[-_](?:user(?:name)?|owner|org(?:ani[sz]ation)?|repo(?:sitory)?|project|app)|x{3,})$/i;
+const genericWord = /^(?:user(?:name)?|owner|org(?:ani[sz]ation)?|repo(?:sitory)?|project|(?:repo|project|app)[-_]?name)$/i;
+// Template leftovers such as your-username/your-repo or username/repo. With ownerOnly, an
+// owner like your-username is enough; in docs it may be a deliberate fork placeholder.
+export function placeholderSlug({ owner, name }, { ownerOnly = false } = {}) {
+  return templateWord.test(name) || /^(?:repo|project|app)[-_]?name$/i.test(name) ||
+    (genericWord.test(owner) && genericWord.test(name)) ||
+    (templateWord.test(owner) && (ownerOnly || genericWord.test(name)));
+}
+const placeholderGithub = url => {
+  const slug = githubSlug(url);
+  return Boolean(slug) && /^https?:/i.test(url.trim()) && placeholderSlug(slug);
+};
+
 // Links that were never filled in: no text, no URL or a placeholder URL.
 export function emptyLinks(entries) {
   const found = [];
@@ -266,7 +285,7 @@ export function emptyLinks(entries) {
       const report = (link, problem) => found.push({ path, line: index + 1, link, problem });
       const definition = line.match(/^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)/);
       if (definition) {
-        if (placeholderUrl.test(definition[1])) report(definition[0].trim(), 'has a placeholder URL');
+        if (placeholderUrl.test(definition[1]) || placeholderGithub(definition[1])) report(definition[0].trim(), 'has a placeholder URL');
         continue;
       }
 
@@ -278,12 +297,43 @@ export function emptyLinks(entries) {
         const url = (bracketed ?? plain).trim();
         if (!url) report(link, 'has no URL');
         else if (!image && !label.trim()) report(link, 'has no link text');
-        else if (placeholderUrl.test(url)) report(link, 'has a placeholder URL');
+        else if (placeholderUrl.test(url) || placeholderGithub(url)) report(link, 'has a placeholder URL');
       }
     }
   }
 
   return found;
+}
+
+const workflowUrl = /^https?:\/\/(?:www\.)?github\.com\/[\w.-]+\/[\w.-]+\/(?:actions\/workflows|workflows)\//i;
+const isWorkflowBadge = url => workflowUrl.test(url) && /\/badge\.svg(?:[?#]|$)/i.test(url);
+
+// Find badges and the workflow destinations wrapped around them. A plain link
+// to another project's CI can be intentional.
+export function markdownWorkflowBadgeUrls(text) {
+  const urls = [];
+  for (const [index, line] of visibleMarkdown(withoutComments(text), { inlineCode: true }).entries()) {
+    if (/^(?: {4}|\t)/.test(line)) continue;
+    const add = url => urls.push({ line: index + 1, url });
+    const definition = line.match(/^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)/);
+    if (definition) {
+      if (isWorkflowBadge(definition[1])) add(definition[1]);
+      continue;
+    }
+    const code = line.replace(/(`+).*?\1/g, code => 'x'.repeat(code.length));
+    for (const [, image, label, bracketed, plain] of code.matchAll(linkPattern)) {
+      const url = (bracketed ?? plain).trim();
+      if (isWorkflowBadge(url)) add(url);
+      if (image || !label.includes('![')) continue;
+      for (const [, nestedImage, , nestedBracketed, nestedPlain] of label.matchAll(linkPattern)) {
+        const badge = (nestedBracketed ?? nestedPlain).trim();
+        if (!nestedImage || !isWorkflowBadge(badge)) continue;
+        add(badge);
+        if (workflowUrl.test(url)) add(url);
+      }
+    }
+  }
+  return urls;
 }
 
 const markdownFile = /\.(?:md|markdown)$/i;
@@ -320,6 +370,44 @@ export function orphanedDocs(entries, links) {
   return candidates.filter(path => ![
     path, path.replace(markdownFile, ''), path.split('/').slice(0, -1).join('/')
   ].some(target => [...linkedBy.get(target) ?? []].some(source => source !== path)));
+}
+
+const projectPath = /(?<![\w.~/\\:@$-])(?:\.\/)?(?:src|scripts|bin|docs|test)\/[^\s"'`,;()]*/g;
+
+// Repository paths such as `node scripts/old.js` in inline code that match neither a scanned
+// file nor a directory. Paths are read from the repository root, as a command would run.
+// Fenced and indented code, globs, placeholders, absolute paths and URLs are skipped.
+export function staleInlineCodePaths(entries, availablePaths) {
+  const known = new Set(availablePaths.map(normalize));
+  const dirs = new Set();
+  for (const item of known) {
+    const parts = item.split('/');
+    for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/'));
+  }
+  const exists = path => known.has(path) || dirs.has(path);
+  const found = [];
+
+  for (const [source, text] of entries) {
+    if (!markdownFile.test(source)) continue;
+    const lines = visibleMarkdown(withoutComments(text.replace(/^\uFEFF/, '')), { inlineCode: true });
+
+    for (const [index, line] of lines.entries()) {
+      if (/^(?: {4}|\t)/.test(line)) continue;
+      const reported = new Set();
+
+      for (const [, , code] of line.matchAll(/(`+)(.+?)\1/g)) {
+        for (const [match] of code.matchAll(projectPath)) {
+          // A :line suffix or sentence punctuation is not part of the name.
+          const path = match.replace(/^\.\//, '').replace(/#.*$/, '').replace(/(?::\d+(?::\d+)?)?[.:!?]*$/, '');
+          if (/[*?[\]{}<>$|&=]|:\/\/|\.\.\./.test(path) || reported.has(path)) continue;
+          reported.add(path);
+          if (!exists(normalize(path))) found.push({ source, line: index + 1, path });
+        }
+      }
+    }
+  }
+
+  return found;
 }
 
 const docFilePattern = /\.(?:md|markdown|mdx|txt|rst|adoc)$/i;

@@ -28,29 +28,31 @@ RepoRelief turns visible repository signals into a prioritized queue with file-l
 | --- | --- |
 | “I'll write the docs later” | Finds missing setup, usage and testing sections |
 | “Where does this documentation link go?” | Resolves relative Markdown links and reports missing targets with source lines |
+| “Did we rename or fork this?” | Flags placeholder GitHub URLs such as `your-username/your-repo`, and `package.json` URLs or workflow badges in the root README or CONTRIBUTING file that name another repository |
 | “Does anyone still read this page?” | Lists Markdown files in `docs/` that no other page links to |
 | “Does this snippet still work?” | Finds unclosed code blocks and invalid `json` examples in Markdown, with line numbers |
 | “Are these years and versions still right?” | Finds copyright ranges that ended in an earlier year and install examples that name an old version |
 | “Where should I add tests?” | Flags modules without matching test filenames |
 | “Why is this clone so slow?” | Lists unusually large files, and files with mixed line endings when no rule prevents them |
 | “Why is this diff noisy?” | Finds trailing whitespace and missing final newlines in text files |
+| “Is this file finished?” | Lists empty files in `docs/` and `scripts/`, other than markers such as `.gitkeep` and `__init__.py` |
 | “Why is this setting ignored?” | Finds duplicate keys in JSON files, with line numbers |
 | “I'm afraid to touch this file” | Highlights large modules and suggests characterization tests |
 | “What do I review?” | Builds a change checklist and lists matching tests from a Git diff |
 | “Checks only run on my machine” | Detects missing GitHub Actions workflows and gaps in declared npm scripts |
-| “Can we reuse this?” | Detects a missing root license |
+| “Can we reuse this?” | Detects a missing root license, or a `package.json` license that names another license than the license file next to it |
 
 ## Inspect a real finding before running anything
 
 Browse the [tiny fixture repository](examples/neglected-repo/) and its [generated Markdown report](examples/maintenance-plan.md).
 
-The fixture intentionally contains a broken link on line 4 of `docs/guide.md`:
+The fixture intentionally contains a broken link on line 4 of `examples/neglected-repo/docs/guide.md`:
 
 ```text
 docs/guide.md:4: ./setup.md -> docs/setup.md
 ```
 
-Fix it by restoring `docs/setup.md` or updating the link from the guide's directory.
+Fix it by restoring `examples/neglected-repo/docs/setup.md` or updating the link from the guide's directory.
 
 ```bash
 node bin/reporelief.js examples/neglected-repo
@@ -59,6 +61,8 @@ node bin/reporelief.js examples/neglected-repo
 Relative inline links, images and defined reference links are checked against the local path inventory. Query strings and fragments are stripped for path lookup; URL-encoded filenames are decoded. Directories count as existing targets. `#anchor` links, in the same file or in another scanned Markdown file, are compared with GitHub-style heading slugs, HTML `id`/`name` values and `{#custom-id}` suffixes, ignoring case. External URLs, root-relative paths, HTML links, HTML comments and fenced/inline code examples are not validated. This is a bounded Markdown heuristic, not a full CommonMark parser. Excluded files and directories can appear missing; no instruction correctness is inferred.
 
 Links without text (`[](url)`), without a URL (`[text]()`) or to a reserved example domain such as `https://example.com` are reported with their line (`docs.empty-link`). Images without alt text are accepted. Code blocks and inline code are skipped.
+
+Inline code that names a file under `src/`, `scripts/`, `bin/`, `docs/` or `test/` (for example a `node` command on a script file) is reported as a low-priority finding with its line (`docs.stale-path`) when that path is not in the scanned inventory. Paths are read from the repository root; a directory counts as existing, and a `:line` suffix or closing punctuation is ignored. Globs, `<placeholders>`, `$variables`, absolute and `../` paths and URLs are skipped. Fenced and indented code blocks and HTML comments are not read, because they often show output or examples. Generated files that are not committed can appear missing; set the rule to `off` or add the path to `ignore` in `.reporeliefrc.json`.
 
 Markdown files in a `docs/` or `doc/` folder are listed as a low-priority finding (`docs.orphan`) when no other scanned Markdown page links to them. Root-relative links, HTML links, links without the `.md` extension and links to the file's folder all count. README, index and summary pages, changelogs, licenses and community files are left out. Navigation files such as `mkdocs.yml` are not read, so turn the rule off if your site lists its pages there.
 
@@ -102,6 +106,8 @@ URIs are relative to the scanned directory, without its absolute local path.
 Use the scan root as the source root in consuming tools.
 
 The HTML report is one file with inline CSS and JavaScript. Search, severity filter pills and findings grouped by file work offline when the file is opened directly from disk (`file://`). It loads no fonts or scripts and makes no network requests; its content security policy blocks them. It contains the same paths and evidence as the JSON report, so review it before sharing.
+
+`ci.action-version` lists steps in `.github/workflows/` that pin an old major version of a common `actions/*` action, such as `actions/checkout@v3`, with their line. The minimum versions are a fixed list of the first majors that do not need Node.js 12 or 16, so they are not always the latest. Commit hashes, branches and other actions are skipped, and nothing is looked up online.
 
 For supplied valid `package.json` files, the audit flags missing or blank `scripts.test` and the default npm init test placeholder. Missing lint/build scripts are low-priority suggestions; not every project needs them. It also reports scripts that call `node <path>` or run a `./<path>` target when that relative path is missing from the scanned repository inventory (`ci.npm-script-path`); `node_modules`, flags, globs and shell variables are skipped. A `package.json` without `engines.node` is a low-priority finding (`ci.node-version`) unless a non-empty `.nvmrc` or `.node-version` is next to it, or a directory above it declares a version in any of these ways. Scripts are never executed, targets are only matched against the scanned inventory, and unreadable or invalid manifests are not assessed. Configure the rule families `ci.npm-test`, `ci.npm-lint`, `ci.npm-build`, `ci.npm-script-path` and `ci.node-version` to suit your repository.
 
@@ -184,6 +190,8 @@ Use `--json` or `--changed` separately for the full report or a change review.
 `--only RULE[,RULE...]` and `--skip RULE[,RULE...]` filter an audit by rule family, for example `docs.link` or `debt`. Both flags accept comma-separated names or can be repeated. Unknown rule names exit with status 1. Filters apply to findings, summaries, health scores, `--fail-on`, `--min-score`, checklists, `--watch`, and every report format. If both flags name the same rule, `--skip` wins. Neither flag can be combined with `--init` or `--fix-links`.
 
 `--output FILE` saves the report as UTF-8 and creates missing parent directories. Use a new path for each report. The CLI prints the destination to stderr.
+
+`--no-color` removes ANSI escape codes, such as ones in a scanned file name, from table, Markdown and checklist output. The same happens when `NO_COLOR` is set to a non-empty value or stdout is not a terminal. With `--watch` it also stops the screen from being cleared between audits. JSON, SARIF, HTML, CSV and `--fix-links` diffs are not changed.
 
 `--copy` also puts the report on the clipboard, in the chosen format. It uses `pbcopy` on macOS, `clip` on Windows, and `wl-copy`, `xclip` or `xsel` on Linux. The report is still printed or saved as usual, and messages go to stderr. If no clipboard command works, the CLI says so and the exit status stays the same.
 
