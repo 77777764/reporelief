@@ -116,6 +116,8 @@ const reportText = {
   'Use the version from package.json, or leave the version out so the example does not go stale.': 'Use a versão do package.json ou omita a versão para que o exemplo não fique desatualizado.',
   'Document environment variables in .env.example': 'Documentar variáveis de ambiente no .env.example',
   'Add each variable with an empty or example value, never a real secret. Comment out the optional ones.': 'Adicione cada variável com um valor vazio ou de exemplo, nunca um segredo real. Deixe as opcionais comentadas.',
+  'Repair a broken package entry point': 'Corrigir um ponto de entrada do pacote quebrado',
+  'Restore the file or point the field at an existing path. A missing entry breaks require, import or the installed command.': 'Restaure o arquivo ou aponte o campo para um caminho existente. Uma entrada ausente quebra o require, o import ou o comando instalado.',
   'Review missing community documentation': 'Revisar a documentação comunitária ausente',
   'CONTRIBUTING.md (root or .github/)': 'CONTRIBUTING.md (raiz ou .github/)',
   'SECURITY.md (root or .github/)': 'SECURITY.md (raiz ou .github/)',

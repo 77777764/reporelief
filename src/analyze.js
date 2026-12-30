@@ -526,6 +526,33 @@ export function analyze(
         [{ path }]
       );
     }
+    // Node and npm resolve these fields from the package folder. An entry in a folder the repository does
+    // not have at all is left to the package's build, which usually writes it before publishing.
+    const bin = manifest.bin;
+    const entryFields = [['main', manifest.main], ['module', manifest.module],
+      ...(typeof bin === 'string' ? [['bin', bin]] : bin && typeof bin === 'object' && !Array.isArray(bin)
+        ? Object.entries(bin).map(([name, target]) => ['bin.' + name, target]) : [])];
+    const built = ['build', 'prepare', 'prepack', 'prepublishOnly'].some(name => script(name));
+    const packageDir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+    const missingEntries = new Map();
+    for (const [field, value] of entryFields) {
+      const target = typeof value === 'string' ? value.trim() : '';
+      if (!target || /^(?:[a-z][a-z\d+.-]*:|[\\/])/i.test(target)) continue;
+      const resolved = resolveScriptPath(path, target);
+      if (!resolved || config.ignored(resolved) || known.has(resolved) || knownDirs.has(resolved) ||
+          ['.js', '.json', '.node'].some(ext => known.has(resolved + ext))) continue;
+      const folder = resolved.includes('/') ? resolved.slice(0, resolved.lastIndexOf('/')) : '';
+      if (built && folder !== packageDir && !knownDirs.has(folder)) continue;
+      const fields = missingEntries.get(resolved) ?? [];
+      fields.push(field);
+      missingEntries.set(resolved, fields);
+    }
+    for (const [resolved, fields] of missingEntries) {
+      add(`ci.npm-entry-path:${path}:${resolved}`, 'medium', 'Repair a broken package entry point',
+        [path, `${fields.join(', ')} -> ${resolved}`],
+        'Restore the file or point the field at an existing path. A missing entry breaks require, import or the installed command.',
+        [{ path }]);
+    }
   }
 
   if (!paths.some(path => /^(?:license|copying)(?:\.[^/]+)?$/i.test(path))) {
