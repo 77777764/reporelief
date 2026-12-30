@@ -38,7 +38,7 @@ RepoRelief turns visible repository signals into a prioritized queue with file-l
 | “I'm afraid to touch this file” | Highlights large modules and suggests characterization tests |
 | “What do I review?” | Builds a change checklist and lists matching tests from a Git diff |
 | “Checks only run on my machine” | Detects missing GitHub Actions workflows and gaps in declared npm scripts |
-| “Can we reuse this?” | Detects a missing root license |
+| “Can we reuse this?” | Detects a missing root license, or a `package.json` license that names another license than the license file next to it |
 
 ## Inspect a real finding before running anything
 

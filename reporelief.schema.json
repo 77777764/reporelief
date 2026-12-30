@@ -57,6 +57,7 @@
         "ci.setup-version": { "$ref": "#/$defs/level" },
         "ci.action-version": { "$ref": "#/$defs/level" },
         "license.missing": { "$ref": "#/$defs/level" },
+        "license.mismatch": { "$ref": "#/$defs/level" },
         "community.contributing": { "$ref": "#/$defs/level" },
         "community.security": { "$ref": "#/$defs/level" },
         "community.code-of-conduct": { "$ref": "#/$defs/level" },

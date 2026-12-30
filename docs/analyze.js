@@ -157,6 +157,37 @@ function parseManifest(content) {
   } catch { return null; }
 }
 
+// Distinctive sentences of common license texts, checked in order on text with
+// collapsed whitespace. A text that matches none of them is not compared.
+const licenseTexts = [
+  ['AGPL-3.0', /GNU AFFERO GENERAL PUBLIC LICENSE Version 3\b/i],
+  ['LGPL-3.0', /GNU LESSER GENERAL PUBLIC LICENSE Version 3\b/i],
+  ['LGPL-2.1', /GNU LESSER GENERAL PUBLIC LICENSE Version 2\.1\b/i],
+  ['GPL-3.0', /GNU GENERAL PUBLIC LICENSE Version 3\b/i],
+  ['GPL-2.0', /GNU GENERAL PUBLIC LICENSE Version 2\b/i],
+  ['Apache-2.0', /Apache License,? Version 2\.0\b/i],
+  ['MPL-2.0', /Mozilla Public License,? Version 2\.0\b/i],
+  ['Unlicense', /This is free and unencumbered software released into the public domain/i],
+  ['MIT', /Permission is hereby granted, free of charge, to any person obtaining a copy.*The above copyright notice and this permission notice shall be included/i],
+  ['ISC', /Permission to use, copy, modify, and(?:\/or)? distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice/i],
+  ['0BSD', /Permission to use, copy, modify, and(?:\/or)? distribute this software for any purpose with or without fee is hereby granted/i],
+  ['BSD-3-Clause', /Redistribution and use in source and binary forms, with or without modification, are permitted.*Neither the name/i],
+  ['BSD-2-Clause', /Redistribution and use in source and binary forms, with or without modification, are permitted/i]
+];
+const identifyLicense = text => licenseTexts.find(([, pattern]) => pattern.test(text.replace(/\s+/g, ' ')))?.[0];
+// Compare spellings such as "Apache 2.0", "GPLv3" and "GPL-3.0-or-later" by family and version.
+const licenseKey = id => id.toUpperCase().replace(/-ONLY$|-OR-LATER$|\+$/, '').replace(/\bLICEN[CS]E\b/g, '')
+  .replace(/[^A-Z0-9.]/g, '').replace(/V(?=\d)/g, '').replace(/\.0(?=$|[A-Z])/g, '');
+
+// The license a package.json names, or null when it cannot be compared with one text.
+function declaredLicense(manifest) {
+  const value = typeof manifest.license === 'string' ? manifest.license
+    : typeof manifest.license?.type === 'string' ? manifest.license.type : null;
+  if (!value || /\b(?:OR|AND|WITH)\b|[()]|^UNLICENSED$|^SEE LICEN[CS]E IN\b/i.test(value.trim())) return null;
+  // A family without a version, such as "BSD" or "GPL", does not name one text.
+  return /^(?:A?GPL|LGPL|BSD|MPL|APACHE)$/.test(licenseKey(value)) ? null : value.trim();
+}
+
 // Look for a Node.js version next to a package.json and in the directories above it,
 // so a workspace root covers its packages. A listed file that was not read counts as declared.
 function declaresNodeVersion(packagePath, versionFiles) {
@@ -496,6 +527,29 @@ export function analyze(
       'Clarify reuse permissions',
       ['No root license file found'],
       'Choose and add a license appropriate to the project.'
+    );
+  }
+
+  // A license field that names another license than the text next to it.
+  const licenseFiles = entries.filter(([path]) => /(?:^|\/)(?:license|copying)(?:\.[^/]+)?$/i.test(path));
+  for (const [path, content] of entries.filter(([path]) => /(?:^|\/)package\.json$/.test(path))) {
+    const manifest = parseManifest(content);
+    const declared = manifest && declaredLicense(manifest);
+    if (!declared) continue;
+    const directory = path.slice(0, path.lastIndexOf('/') + 1);
+    const texts = licenseFiles
+      .filter(([file]) => file.startsWith(directory) && !file.slice(directory.length).includes('/'))
+      .map(([file, text]) => [file, identifyLicense(text)])
+      .filter(([, detected]) => detected);
+    if (!texts.length || texts.some(([, detected]) => licenseKey(detected) === licenseKey(declared))) continue;
+    const line = content.split(/\r?\n/).findIndex(text => /^\s*"license"\s*:/.test(text)) + 1;
+    add(
+      `license.mismatch:${path}`,
+      'medium',
+      'Align the declared license with the license file',
+      [`${path}: "license": "${declared}"`, ...texts.map(([file, detected]) => `${file}: ${detected}`)],
+      'Update the license field or the license file so both name the same license. Only common license texts are recognized; review modified texts manually.',
+      [line ? { path, line } : { path }]
     );
   }
 
