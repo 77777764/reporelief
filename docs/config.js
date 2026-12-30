@@ -25,6 +25,7 @@ export const rules = [
   { id: 'ci.npm-script-path', severity: 'medium', description: 'npm script with a missing local target' },
   { id: 'ci.node-version', severity: 'low', description: 'No supported Node.js version declared' },
   { id: 'license.missing', severity: 'medium', description: 'No root license file found' },
+  { id: 'license.mismatch', severity: 'medium', description: 'package.json license differs from the license file next to it' },
   { id: 'community.contributing', severity: 'low', description: 'No CONTRIBUTING.md in the root or .github/' },
   { id: 'community.security', severity: 'low', description: 'No SECURITY.md in the root or .github/' },
   { id: 'community.code-of-conduct', severity: 'low', description: 'No CODE_OF_CONDUCT.md in the root or .github/' },

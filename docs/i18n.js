@@ -84,6 +84,8 @@ const reportText = {
   'Set engines.node to the versions the project is tested with, or add a .nvmrc or .node-version file.': 'Defina engines.node com as versões em que o projeto é testado ou adicione um arquivo .nvmrc ou .node-version.',
   'Clarify reuse permissions': 'Definir as permissões de reutilização', 'No root license file found': 'Nenhum arquivo de licença encontrado na raiz',
   'Choose and add a license appropriate to the project.': 'Escolha e adicione uma licença adequada ao projeto.',
+  'Align the declared license with the license file': 'Alinhar a licença declarada com o arquivo de licença',
+  'Update the license field or the license file so both name the same license. Only common license texts are recognized; review modified texts manually.': 'Atualize o campo license ou o arquivo de licença para que ambos indiquem a mesma licença. Apenas textos de licenças comuns são reconhecidos; revise textos modificados manualmente.',
   'Review docs that no other page links to': 'Revisar documentos sem links em outras páginas',
   'Remove leaked local filesystem path from documentation': 'Remover caminho absoluto local exposto na documentação',
   'Replace personal absolute local paths with repository-relative paths or explicit placeholders.': 'Substitua caminhos locais absolutos pessoais por caminhos relativos ao repositório ou marcadores genéricos.',
