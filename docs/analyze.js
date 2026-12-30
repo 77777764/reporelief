@@ -155,6 +155,10 @@ function parseManifest(content) {
   } catch { return null; }
 }
 
+// A marker that names #123, a KEY-123 ticket or an issues/123 URL is already tracked.
+// Encodings and algorithms such as UTF-8 or SHA-256 look like keys but are not tickets.
+const issueReference = /(?<![\w&])#\d+\b|\/issues\/\d+\b|\b(?!(?:UTF|UCS|ISO|SHA|AES|RSA|MD|ES|ECMA|HTTP|TLS|SSL|IPV)-)[A-Z][A-Z0-9]+-\d+\b/;
+
 // Look for a Node.js version next to a package.json and in the directories above it,
 // so a workspace root covers its packages. A listed file that was not read counts as declared.
 function declaresNodeVersion(packagePath, versionFiles) {
@@ -611,7 +615,7 @@ export function analyze(
     const markerLocations = [];
 
     for (let index = 0; index < lines.length; index++) {
-      if (/\b(?:TODO|FIXME|HACK)\b/.test(lines[index])) {
+      if (/\b(?:TODO|FIXME|HACK)\b/.test(lines[index]) && !issueReference.test(lines[index])) {
         markers.push(`${path}:${index + 1}`);
         if (includeLocations) markerLocations.push({ path, line: index + 1 });
       }
