@@ -46,3 +46,14 @@ test('CSV escapes special characters and leaves unavailable locations empty', as
     'low,debt,,,"A ""quote"""\r\n' +
     'high,ci.missing,,,Add CI\r\n');
 });
+
+test('CSV protects formula-like fields and preserves ordinary paths', async () => {
+  const { toCsv } = await import('../src/csv.js');
+  const findings = [
+    { priority: 'low', id: 'debt:source', title: '\t@title',
+      locations: [{ path: '  +1.js', line: 1 }, { path: 'src/normal.js', line: 4 }] }
+  ];
+  assert.equal(toCsv({ findings }), header +
+    "low,debt,'  +1.js,1,'\t@title\r\n" +
+    "low,debt,src/normal.js,4,'\t@title\r\n");
+});

@@ -89,9 +89,8 @@ filename and directory heuristics. RepoRelief never measures coverage.
 
 Use `--format csv` for a spreadsheet or dashboard. The columns are
 `severity,rule_id,file,line,message`. Each location gets a row with the rule
-family and finding title. Missing paths or line numbers stay empty. The export
-preserves file names exactly, so import untrusted data as text in spreadsheets
-to avoid interpreting file names as formulas.
+family and finding title. Missing paths or line numbers stay empty. The export prefixes formula-like
+cells with an apostrophe so spreadsheet applications treat them as text.
 
 SARIF maps high, medium and low findings to error, warning and note levels.
 Each concrete file or line has its own result; repository-wide findings without
