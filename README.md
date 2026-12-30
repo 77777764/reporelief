@@ -87,6 +87,12 @@ automation, `--format sarif` for SARIF 2.1.0 dashboards, `--format html` for one
 self-contained report file, or `--format markdown` for the default plan. Test matches use
 filename and directory heuristics. RepoRelief never measures coverage.
 
+Use `--format csv` for a spreadsheet or dashboard. The columns are
+`severity,rule_id,file,line,message`. Each location gets a row with the rule
+family and finding title. Missing paths or line numbers stay empty. The export
+preserves file names exactly, so import untrusted data as text in spreadsheets
+to avoid interpreting file names as formulas.
+
 SARIF maps high, medium and low findings to error, warning and note levels.
 Each concrete file or line has its own result; repository-wide findings without
 a real file remain in the report without a location (some dashboards may not
@@ -143,6 +149,9 @@ node bin/reporelief.js /path/to/project --score --min-score 80
 
 # Export SARIF findings for compatible tools
 node bin/reporelief.js /path/to/project --format sarif --output maintenance.sarif
+
+# Export findings for a spreadsheet
+node bin/reporelief.js /path/to/project --format csv --output maintenance.csv
 
 # Open a single-file HTML report with search and severity filters
 node bin/reporelief.js /path/to/project --format html --output maintenance-report.html
