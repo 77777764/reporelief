@@ -127,6 +127,8 @@ const reportText = {
   'Set the version input, or point the version file input at a file in the repository. Without either, the job may use whatever version the runner provides.': 'Defina a entrada de versão ou aponte a entrada de arquivo de versão para um arquivo do repositório. Sem nenhuma delas, o job pode usar qualquer versão fornecida pelo runner.',
   'Review common .gitignore entries': 'Revisar entradas comuns do .gitignore',
   'Add the listed patterns to the root .gitignore if they apply to this project.': 'Adicione os padrões listados ao .gitignore da raiz se forem aplicáveis ao projeto.',
+  'Review empty files': 'Revisar arquivos vazios',
+  'Add the intended content or remove each file. Marker files such as .gitkeep and __init__.py are not listed.': 'Adicione o conteúdo previsto ou remova cada arquivo. Arquivos marcadores como .gitkeep e __init__.py não são listados.',
   'Review unusually large files': 'Revisar arquivos de tamanho incomum',
   'Check that each file belongs in the repository. Add generated files to .gitignore, or track large assets with Git LFS.': 'Verifique se cada arquivo deve estar no repositório. Adicione arquivos gerados ao .gitignore ou use Git LFS para recursos grandes.',
   'Set a line ending rule for files with mixed endings': 'Definir uma regra de fim de linha para arquivos com finais misturados',

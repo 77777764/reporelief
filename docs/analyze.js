@@ -624,6 +624,25 @@ export function analyze(
     );
   }
 
+  // A zero-byte file under docs/ or scripts/ is usually a leftover placeholder. Dotfiles
+  // such as .gitkeep, __init__.py and py.typed are empty on purpose. Elsewhere, presence
+  // checks such as the community files do not review contents.
+  const empty = entries
+    .filter(([path, content]) => content === '' && /(?:^|\/)(?:docs?|scripts)\//.test(path) &&
+      !/(?:^|\/)(?:\.[^/]*|__init__\.py|py\.typed)$/.test(path))
+    .map(([path]) => path)
+    .sort();
+  if (empty.length) {
+    add(
+      'files.empty',
+      'low',
+      'Review empty files',
+      empty,
+      'Add the intended content or remove each file. Marker files such as .gitkeep and __init__.py are not listed.',
+      empty.map(path => ({ path }))
+    );
+  }
+
   // Either file is enough to keep line endings consistent.
   if (!known.has('.gitattributes') && !known.has('.editorconfig')) {
     const mixed = entries
