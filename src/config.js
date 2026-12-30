@@ -42,7 +42,7 @@ export const rules = [
   { id: 'files.final-newline', severity: 'low', description: 'Text file missing its final newline' },
   { id: 'files.json-duplicate-key', severity: 'medium', description: 'Duplicate keys in a JSON file' },
   { id: 'size', severity: 'medium', description: 'Source file over 400 lines' },
-  { id: 'debt', severity: 'low', description: 'TODO, FIXME or HACK markers in source files' }
+  { id: 'debt', severity: 'low', description: 'TODO, FIXME or HACK markers in source files without an issue reference' }
 ];
 export const ruleIds = rules.map(rule => rule.id);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
