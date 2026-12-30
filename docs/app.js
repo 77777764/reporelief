@@ -4,7 +4,7 @@ import { t, localizeReport, exportMarkdown } from './i18n.js?v=20261230-presets'
 import { createDemo, applyDemoFix, demoPresets } from './sample.js?v=20261230-presets';
 const $ = id => document.getElementById(id);
 let locale;
-try { locale = localStorage.getItem('reporelief-language'); } catch {}
+try { locale = localStorage.getItem('reporelief-language'); } catch { /* Storage can be blocked; keep the default. */ }
 if (!['en', 'pt-BR'].includes(locale)) locale = navigator.language.toLowerCase().startsWith('pt') ? 'pt-BR' : 'en';
 let demoState = createDemo();
 let mode = 'sample';
@@ -116,7 +116,7 @@ for (const preset of Object.keys(demoPresets)) $(`preset-${preset}`).addEventLis
 $('open-folder-demo').addEventListener('click', () => $('folder').click());
 $('language').addEventListener('change', event => {
   locale = event.target.value;
-  try { localStorage.setItem('reporelief-language', locale); } catch {}
+  try { localStorage.setItem('reporelief-language', locale); } catch { /* Storage can be blocked; the choice lasts this visit. */ }
   translatePage();
   render();
 });

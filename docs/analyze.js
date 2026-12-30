@@ -10,6 +10,20 @@ import { outdatedActions } from './workflow-actions.js';
 const sourcePattern =
   /\.(?:[cm]?[jt]sx?|py|go|rs|java|cs|cpp|c|h|rb|php|swift|kt)$/i;
 
+// Inside strings and templates becomes spaces and comments become x, keeping offsets: a brace or a
+// keyword in text is not code, while a string statement or a comment still fills a catch block.
+const jsTextTokens = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|\/\/.*|\/\*[\s\S]*?\*\//g;
+// A catch clause follows the try block's brace; a method named catch does not.
+const emptyCatch = /(?<=\}\s*)catch\s*(?:\(\s*[^()]*\)\s*)?\{\s*\}/g;
+const generatedPath = /(?:^|\/)(?:dist|build|vendor|generated|__generated__|fixtures?|__fixtures__)\/|\.min\.[cm]?js$/i;
+
+function emptyCatchLines(path, content) {
+  if (!/\.[cm]?[jt]sx?$/i.test(path) || generatedPath.test(path) || /@generated\b/.test(content.slice(0, 500))) return [];
+  const code = content.replace(jsTextTokens, token => /^\/[/*]/.test(token) ? token.replace(/[^\n]/g, 'x')
+    : token[0] + token.slice(1, -1).replace(/[^\n]/g, ' ') + token.at(-1));
+  return [...code.matchAll(emptyCatch)].map(match => code.slice(0, match.index).split(/\r\n|\n|\r/).length);
+}
+
 const testPattern =
   /(?:^|\/)(?:tests?|__tests__|specs?|__specs__)(?:\/|$)|(?:^|\/)(?:test|spec)[._-][^/]+$|[._-](?:test|spec)\.[^/]+$|(?:Tests?|Specs?)\.[^/]+$/;
 
@@ -788,6 +802,18 @@ export function analyze(
         markers,
         'Validate each marker and convert actionable work into a scoped issue.',
         markerLocations
+      );
+    }
+
+    const silent = emptyCatchLines(path, content);
+    if (silent.length) {
+      add(
+        `empty-catch:${path}`,
+        'low',
+        'Review empty catch blocks',
+        silent.map(line => `${path}:${line}`),
+        'Handle, log or rethrow the error, or say in a comment why it is safe to ignore.',
+        includeLocations ? silent.map(line => ({ path, line })) : []
       );
     }
   }

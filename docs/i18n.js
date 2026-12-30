@@ -145,6 +145,8 @@ const reportText = {
   'Identify public behavior and add characterization tests before extracting responsibilities.': 'Identifique o comportamento público e adicione testes de caracterização antes de separar responsabilidades.',
   'Triage maintenance markers': 'Avaliar marcadores de manutenção',
   'Validate each marker and convert actionable work into a scoped issue.': 'Valide cada marcador e transforme o trabalho necessário em uma issue com escopo definido.',
+  'Review empty catch blocks': 'Revisar blocos catch vazios',
+  'Handle, log or rethrow the error, or say in a comment why it is safe to ignore.': 'Trate, registre ou relance o erro, ou explique em um comentário por que é seguro ignorá-lo.',
   'Explain the user-visible behavior change.': 'Explique a mudança de comportamento visível ao usuário.',
   'Verify failure paths and backward compatibility.': 'Verifique os caminhos de falha e a compatibilidade com versões anteriores.',
   'Run relevant tests, then the project check suite.': 'Execute os testes relevantes e depois as verificações do projeto.',

@@ -71,7 +71,8 @@
         "files.final-newline": { "$ref": "#/$defs/level" },
         "files.json-duplicate-key": { "$ref": "#/$defs/level" },
         "size": { "$ref": "#/$defs/level" },
-        "debt": { "$ref": "#/$defs/level" }
+        "debt": { "$ref": "#/$defs/level" },
+        "empty-catch": { "$ref": "#/$defs/level" }
       },
       "additionalProperties": false
     }
