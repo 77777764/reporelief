@@ -231,15 +231,38 @@ function declaredLicense(manifest) {
 // Encodings and algorithms such as UTF-8 or SHA-256 look like keys but are not tickets.
 const issueReference = /(?<![\w&])#\d+\b|\/issues\/\d+\b|\b(?!(?:UTF|UCS|ISO|SHA|AES|RSA|MD|ES|ECMA|HTTP|TLS|SSL|IPV)-)[A-Z][A-Z0-9]+-\d+\b/;
 
-// Look for a Node.js version next to a package.json and in the directories above it,
+const nodeVersionFiles = ['.nvmrc', '.node-version', 'package.json'];
+const pythonVersionFiles = ['.python-version', 'pyproject.toml', 'setup.cfg', 'setup.py'];
+
+// Look for a runtime version next to a manifest and in the directories above it,
 // so a workspace root covers its packages. A listed file that was not read counts as declared.
-function declaresNodeVersion(packagePath, versionFiles) {
-  const parts = packagePath.split('/').slice(0, -1);
+function declaresVersion(manifestPath, versionFiles, names) {
+  const parts = manifestPath.split('/').slice(0, -1);
   for (;;) {
-    if (['.nvmrc', '.node-version', 'package.json'].some(name => versionFiles.has([...parts, name].join('/')))) return true;
+    if (names.some(name => versionFiles.has([...parts, name].join('/')))) return true;
     if (!parts.length) return false;
     parts.pop();
   }
+}
+
+// Read the two facts needed from a pyproject.toml: does it describe a project, and for which Python?
+// A file that only configures tools, such as [tool.ruff], does not describe a project.
+function readPyproject(text) {
+  let table = '';
+  let project = false;
+  let version = false;
+  for (const line of text.split('\n')) {
+    const header = /^\s*\[([^[\]]+)\]\s*(?:#.*)?$/.exec(line);
+    if (header) {
+      table = header[1].trim();
+      if (/^(?:project|build-system|tool\.poetry)$/.test(table)) project = true;
+    } else if (table === 'project') {
+      version ||= /^\s*requires-python\s*=\s*["']\s*[^\s"']/.test(line);
+    } else if (table === 'tool.poetry.dependencies') {
+      version ||= /^\s*python\s*=\s*(?:\{.*\bversion\s*=\s*)?["']\s*[^\s"']/.test(line);
+    }
+  }
+  return { project, version };
 }
 
 export function analyze(
@@ -535,7 +558,7 @@ export function analyze(
       add(`ci.npm-build:${path}`, 'low', 'Consider an npm build script',
         [path, 'No non-empty npm build script'], 'Document or define the project build command if applicable.', [{ path }]);
     }
-    if (!declaresNodeVersion(path, versionFiles)) {
+    if (!declaresVersion(path, versionFiles, nodeVersionFiles)) {
       add(`ci.node-version:${path}`, 'low', 'Declare the supported Node.js version',
         [path, 'No engines.node, .nvmrc or .node-version'],
         'Set engines.node to the versions the project is tested with, or add a .nvmrc or .node-version file.', [{ path }]);
@@ -596,6 +619,27 @@ export function analyze(
         'Restore the file or point the field at an existing path. A missing entry breaks require, import or the installed command.',
         [{ path }]);
     }
+  }
+
+  const pythonVersions = new Set(inventory.filter(path =>
+    pythonVersionFiles.includes(path.slice(path.lastIndexOf('/') + 1)) && !directories.has(path) && !knownDirs.has(path)));
+  const pythonManifests = new Map();
+  for (const [path, content] of entries) {
+    const split = path.lastIndexOf('/') + 1;
+    const directory = path.slice(0, split);
+    const name = path.slice(split);
+    const pyproject = name === 'pyproject.toml' ? readPyproject(content) : null;
+    // A requirements.txt in a docs folder lists the tools that build the documentation.
+    if (pyproject?.project || (name === 'requirements.txt' && !/(?:^|\/)docs?\/$/i.test(directory) && !pythonManifests.has(directory)))
+      pythonManifests.set(directory, path);
+    if (pythonVersions.has(path) && !(pyproject ? pyproject.version
+      : name === '.python-version' ? content.trim() : /^[^#\n]*\bpython_requires\s*=\s*[^\s]/m.test(content))) pythonVersions.delete(path);
+  }
+  for (const path of pythonManifests.values()) {
+    if (declaresVersion(path, pythonVersions, pythonVersionFiles)) continue;
+    add(`ci.python-version:${path}`, 'low', 'Declare the supported Python version',
+      [path, 'No requires-python, python_requires or .python-version'],
+      'Set requires-python in pyproject.toml to the versions the project is tested with, or add a .python-version file.', [{ path }]);
   }
 
   if (!paths.some(path => /^(?:license|copying)(?:\.[^/]+)?$/i.test(path))) {

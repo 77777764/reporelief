@@ -56,6 +56,7 @@
         "ci.npm-script-path": { "$ref": "#/$defs/level" },
         "ci.npm-entry-path": { "$ref": "#/$defs/level" },
         "ci.node-version": { "$ref": "#/$defs/level" },
+        "ci.python-version": { "$ref": "#/$defs/level" },
         "ci.setup-version": { "$ref": "#/$defs/level" },
         "ci.action-version": { "$ref": "#/$defs/level" },
         "license.missing": { "$ref": "#/$defs/level" },
