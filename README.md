@@ -34,6 +34,7 @@ RepoRelief turns visible repository signals into a prioritized queue with file-l
 | “Where should I add tests?” | Flags modules without matching test filenames |
 | “Why is this clone so slow?” | Lists unusually large files, and files with mixed line endings when no rule prevents them |
 | “Why is this diff noisy?” | Finds trailing whitespace and missing final newlines in text files |
+| “Is this file finished?” | Lists empty files in `docs/` and `scripts/`, other than markers such as `.gitkeep` and `__init__.py` |
 | “Why is this setting ignored?” | Finds duplicate keys in JSON files, with line numbers |
 | “I'm afraid to touch this file” | Highlights large modules and suggests characterization tests |
 | “What do I review?” | Builds a change checklist and lists matching tests from a Git diff |

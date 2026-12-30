@@ -172,3 +172,48 @@ test('root .gitignore distinguishes the directory from its descendants', () => {
   assert.deepEqual(checked(['node_modules/**', '!node_modules/']), []);
   assert.deepEqual(checked(['node_modules/**', '!node_modules/**'])[0].evidence, ['node_modules/']);
 });
+
+test('zero-byte files in docs/ and scripts/ are listed together, except marker files', () => {
+  const files = {
+    'docs/guide.md': '',
+    'scripts/deploy.sh': '',
+    'packages/web/doc/api.md': '',
+    'src/b.js': '',
+    'CONTRIBUTING.md': '',
+    'docs/.nojekyll': '',
+    'docs/assets/.gitkeep': '',
+    'scripts/__init__.py': '',
+    'docs/blank.md': ' \n',
+    'src/a.js': 'export const a = 1;\n',
+    'logs/.gitkeep': '',
+    '.nojekyll': '',
+    'pkg/__init__.py': '',
+    'pkg/py.typed': '',
+    'notes.txt': ' ',
+  };
+  const [finding, ...rest] = found('files.empty', files);
+  assert.deepEqual(rest, []);
+  assert.equal(finding.priority, 'low');
+  assert.deepEqual(finding.evidence, ['docs/guide.md', 'packages/web/doc/api.md', 'scripts/deploy.sh']);
+  const located = analyze(files, [], Object.keys(files), undefined, undefined, { includeLocations: true })
+    .findings.find(f => f.id === 'files.empty');
+  assert.deepEqual(located.locations, [{ path: 'docs/guide.md' }, { path: 'packages/web/doc/api.md' }, { path: 'scripts/deploy.sh' }]);
+  assert.notEqual(localizeReport(analyze(files), 'pt-BR').findings.find(f => f.id === 'files.empty').action, finding.action);
+  assert.deepEqual(found('files.empty', files, { config: { ignore: ['docs/**', 'scripts/**', 'packages/**'] } }), []);
+  assert.deepEqual(found('files.empty', files, { config: { severity: { 'files.empty': 'off' } } }), []);
+  assert.deepEqual(found('files.empty', { 'a.txt': 'x' }), []);
+});
+
+test('the CLI reports an empty file it scanned', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-empty-'));
+  try {
+    await mkdir(join(root, 'docs'));
+    await writeFile(join(root, 'docs', 'todo.md'), '');
+    await writeFile(join(root, 'docs', '.gitkeep'), '');
+    await writeFile(join(root, 'README.md'), '# Demo\n');
+    const report = JSON.parse(execFileSync(process.execPath, [cli, root, '--json'], { encoding: 'utf8' }));
+    assert.deepEqual(report.findings.find(f => f.id === 'files.empty').evidence, ['docs/todo.md']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

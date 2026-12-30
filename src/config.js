@@ -31,6 +31,7 @@ export const rules = [
   { id: 'tests.mapping', severity: 'medium', description: 'Source module without a matching test name' },
   { id: 'files.gitignore', severity: 'low', description: 'Common patterns missing from the root .gitignore' },
   { id: 'files.large', severity: 'low', description: 'File over the maxFileSizeMB limit' },
+  { id: 'files.empty', severity: 'low', description: 'Zero-byte file in docs/ or scripts/ other than a marker such as .gitkeep' },
   { id: 'files.line-endings', severity: 'low', description: 'Mixed CRLF and LF endings with no line-ending rule file' },
   { id: 'files.trailing-whitespace', severity: 'low', description: 'Trailing whitespace in text files' },
   { id: 'files.final-newline', severity: 'low', description: 'Text file missing its final newline' },
