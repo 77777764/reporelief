@@ -3,7 +3,7 @@ import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, w
 import { basename, dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile, execFileSync } from 'node:child_process';
-import { configName, maxConfigBytes, parseConfig, ruleIds, rules } from '../src/config.js';
+import { configName, ignoreFileName, maxConfigBytes, parseConfig, parseIgnoreFile, ruleIds, rules } from '../src/config.js';
 import { analyze, toMarkdown } from '../src/analyze.js';
 import { toCsv } from '../src/csv.js';
 import { toSarif } from '../src/sarif.js';
@@ -46,6 +46,7 @@ try {
       watch: { type: 'boolean' },
       only: { type: 'string', multiple: true },
       skip: { type: 'string', multiple: true },
+      ignore: { type: 'string', multiple: true },
       'list-rules': { type: 'boolean' }
     }
   });
@@ -56,7 +57,7 @@ const { values, positionals } = parsed;
 if (values.help) {
   console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif|html|csv] [--changed BASE | --diff-only]
                    [--fail-on high|medium|low] [--score] [--min-score 0-100]
-                   [--only RULE[,RULE...]] [--skip RULE[,RULE...]]
+                   [--only RULE[,RULE...]] [--skip RULE[,RULE...]] [--ignore PATTERN]
                    [--json] [--config PATH] [--output FILE] [--copy] [--no-color]
        reporelief [directory] --watch [--format table|markdown] [--changed BASE | --diff-only] [--score] [--config PATH]
        reporelief [directory] --init-checklist [--config PATH] [--output FILE] [--copy]
@@ -75,6 +76,8 @@ Default output is Markdown. --json aliases --format json.
 --score adds a 0-100 health score with a grade from A to F to the report.
 --min-score exits 2 when the health score is lower.
 --only runs only the listed rule families; --skip leaves them out. Repeat the flag or separate names with commas. Unknown rule names exit 1.
+--ignore leaves out paths that match a repo-relative glob, like ignore in the config. Repeat it to add patterns.
+.reporeliefignore in the scanned directory adds one pattern per line; # starts a comment.
 --init-checklist prints Markdown tasks grouped by priority.
 --init writes a starter config and refuses to replace one unless --force is given.
 --watch audits again after a file changes and stops with Ctrl+C. Ignored directories are not watched.
@@ -97,11 +100,17 @@ function parseRules(flag, groups) {
   return selected;
 }
 const onlyRules = parseRules('only', values.only);
+// Checked here so a bad pattern is a usage error, before anything is read.
+const ignorePatterns = (values.ignore ?? []).map(pattern => {
+  const glob = pattern.trim().replace(/\/$/, '');
+  try { parseConfig(undefined, [glob]); } catch { usageError(`--ignore requires a repo-relative glob: ${pattern}`); }
+  return glob;
+});
 const skipRules = parseRules('skip', values.skip);
 const checklist = values['init-checklist'];
 if (values['diff-only'] && values.changed !== undefined) usageError('--diff-only and --changed cannot be used together.');
 if (values.init) {
-  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'fix-links', 'dry-run', 'write', 'output', 'copy', 'only', 'skip', 'list-rules']) {
+  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'fix-links', 'dry-run', 'write', 'output', 'copy', 'only', 'skip', 'ignore', 'list-rules']) {
     if (key in values) usageError('--' + key + ' and --init cannot be used together.');
   }
 } else if (values.force) usageError('--force requires --init.');
@@ -135,7 +144,7 @@ if (minScore !== undefined && !/^(?:100|[1-9]?\d)$/.test(minScore)) usageError('
 if (values.score && format === 'sarif') usageError('--score cannot be added to a SARIF report. Use --min-score to check it.');
 if (values.score && format === 'csv') usageError('--score cannot be added to a CSV report. Use --min-score to check it.');
 if (values['list-rules']) {
-  for (const key of ['changed', 'diff-only', 'fail-on', 'score', 'min-score', 'force', 'config', 'output', 'copy', 'only', 'skip']) {
+  for (const key of ['changed', 'diff-only', 'fail-on', 'score', 'min-score', 'force', 'config', 'output', 'copy', 'only', 'skip', 'ignore']) {
     if (key in values) usageError('--' + key + ' and --list-rules cannot be used together.');
   }
   if (!['table', 'json'].includes(format)) usageError('--list-rules prints a table or JSON.');
@@ -191,13 +200,30 @@ async function initConfig() {
 }
 
 async function loadConfig(path, explicit) {
+  const extra = [...await loadIgnoreFile(), ...ignorePatterns];
   try {
     const info = await lstat(path);
-    if (!explicit && info.isSymbolicLink()) return parseConfig();
+    if (!explicit && info.isSymbolicLink()) return parseConfig(undefined, extra);
     if (!info.isFile() || info.size > maxConfigBytes) throw new Error('expected a regular file of at most 512 KB');
-    return parseConfig(await readFile(path, 'utf8'));
+    return parseConfig(await readFile(path, 'utf8'), extra);
   } catch (error) {
-    if (!explicit && error.code === 'ENOENT') return parseConfig();
+    if (!explicit && error.code === 'ENOENT') return parseConfig(undefined, extra);
+    throw new Error(`${path}: ${error.message}`);
+  }
+}
+
+// The scanned directory's .reporeliefignore, read with the same limits as the config.
+async function loadIgnoreFile() {
+  const path = join(root, ignoreFileName);
+  try {
+    const info = await lstat(path);
+    if (info.isSymbolicLink()) return [];
+    if (!info.isFile() || info.size > maxConfigBytes) throw new Error('expected a regular file of at most 512 KB');
+    const patterns = parseIgnoreFile(await readFile(path, 'utf8'));
+    parseConfig(undefined, patterns);
+    return patterns;
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
     throw new Error(`${path}: ${error.message}`);
   }
 }
@@ -307,6 +333,7 @@ async function watchAudits() {
   if (values.config !== undefined) args.push('--config', configPath);
   for (const rule of onlyRules) args.push('--only', rule);
   for (const rule of skipRules) args.push('--skip', rule);
+  for (const pattern of ignorePatterns) args.push('--ignore', pattern);
 
   let child;
   let stopped = false;
@@ -315,7 +342,8 @@ async function watchAudits() {
     async loadSkip() {
       // The audit reports an invalid config. Keep the last ignore rules until it is fixed.
       config = await loadConfig(configPath, values.config !== undefined).catch(() => config ?? parseConfig());
-      return skipped;
+      // Ignore rules can hide their own file from the report, but edits must still trigger a rescan.
+      return (path, name) => path !== ignoreFileName && skipped(path, name);
     },
     run: () => new Promise(done => {
       child = execFile(process.execPath, args, { encoding: 'utf8', maxBuffer: 100000000 }, (error, stdout, stderr) => {

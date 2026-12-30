@@ -1,4 +1,5 @@
 export const configName = '.reporeliefrc.json';
+export const ignoreFileName = '.reporeliefignore';
 export const maxConfigBytes = 512000;
 
 // Every check the audit can report, with the severity used unless the
@@ -93,7 +94,16 @@ function template(value) {
   return { regex, tokens };
 }
 
-export function parseConfig(text) {
+// One pattern per line, read like the ignore globs of the config. Blank lines and # comments are
+// skipped, \# keeps a leading #, and a trailing / naming a folder is dropped.
+export function parseIgnoreFile(text = '') {
+  return text.split(/\r\n|\n|\r/).map(line => line.trim())
+    .filter(line => line && !line.startsWith('#'))
+    .map(line => (line.startsWith('\\#') ? line.slice(1) : line).replace(/\/$/, ''));
+}
+
+// extraIgnore holds globs from .reporeliefignore and --ignore. They add to the config's ignore list.
+export function parseConfig(text, extraIgnore = []) {
   let config = {};
   if (text !== undefined) {
     try { config = JSON.parse(text); } catch { fail('invalid JSON'); }
@@ -108,7 +118,8 @@ export function parseConfig(text) {
   if (!object(severity) || Object.entries(severity).some(([id, level]) =>
     !ruleIds.includes(id) || !['off', 'low', 'medium', 'high'].includes(level))) fail('invalid rule or level in severity');
 
-  const ignores = ignore.map(glob => glob.split('/'));
+  for (const glob of extraIgnore) if (!relative(glob)) fail(`ignore pattern must be a repo-relative glob: ${glob}`);
+  const ignores = [...ignore, ...extraIgnore].map(glob => glob.split('/'));
   const mappings = testPatterns.map(mapping => {
     if (!object(mapping) || Object.keys(mapping).some(key => !['source', 'test'].includes(key)))
       fail('testPatterns expects {source, test} mappings');
