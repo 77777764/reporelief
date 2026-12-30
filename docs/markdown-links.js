@@ -372,7 +372,8 @@ export function orphanedDocs(entries, links) {
   ].some(target => [...linkedBy.get(target) ?? []].some(source => source !== path)));
 }
 
-const projectPath = /(?<![\w.~/\\:@$-])(?:\.\/)?(?:src|scripts|bin|docs|test)\/[^\s"'`,;()]*/g;
+// Prefer a complete quoted argument so spaces and punctuation stay in the filename.
+const projectPath = /(["'])((?:\.\/)?(?:src|scripts|bin|docs|test)\/.*?)\1|(?<![\w.~/\\:@$-])(?:\.\/)?(?:src|scripts|bin|docs|test)\/[^\s"'`,;()]*/g;
 
 // Repository paths such as `node scripts/old.js` in inline code that match neither a scanned
 // file nor a directory. Paths are read from the repository root, as a command would run.
@@ -396,9 +397,9 @@ export function staleInlineCodePaths(entries, availablePaths) {
       const reported = new Set();
 
       for (const [, , code] of line.matchAll(/(`+)(.+?)\1/g)) {
-        for (const [match] of code.matchAll(projectPath)) {
+        for (const [match, , quoted] of code.matchAll(projectPath)) {
           // A :line suffix or sentence punctuation is not part of the name.
-          const path = match.replace(/^\.\//, '').replace(/#.*$/, '').replace(/(?::\d+(?::\d+)?)?[.:!?]*$/, '');
+          const path = (quoted ?? match).replace(/^\.\//, '').replace(/#.*$/, '').replace(/(?::\d+(?::\d+)?)?[.:!?]*$/, '');
           if (/[*?[\]{}<>$|&=]|:\/\/|\.\.\./.test(path) || reported.has(path)) continue;
           reported.add(path);
           if (!exists(normalize(path))) found.push({ source, line: index + 1, path });
