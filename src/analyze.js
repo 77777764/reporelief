@@ -3,6 +3,7 @@ import { undocumentedEnvKeys } from './env-keys.js';
 import { duplicateJsonKeys } from './json-keys.js';
 import { fenceProblems } from './markdown-fences.js';
 import { emptyLinks, leakedLocalPaths, missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
+import { unversionedSetups } from './setup-versions.js';
 import { staleCopyrights, staleVersions } from './stale-text.js';
 
 const sourcePattern =
@@ -393,6 +394,17 @@ export function analyze(
       'Make checks repeatable',
       ['No GitHub Actions workflow found'],
       'Add CI that runs the actual project checks on pushes and pull requests.'
+    );
+  }
+
+  for (const { path, name, line } of unversionedSetups(entries, path => known.has(path))) {
+    add(
+      `ci.setup-version:${path}:${line}`,
+      'low',
+      'Set a runtime version in the workflow',
+      [`${path}:${line}: actions/setup-${name} has no ${name}-version`],
+      'Set the version input, or point the version file input at a file in the repository. Without either, the job may use whatever version the runner provides.',
+      [{ path, line }]
     );
   }
 

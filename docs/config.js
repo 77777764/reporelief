@@ -24,6 +24,7 @@ export const rules = [
   { id: 'ci.npm-build', severity: 'low', description: 'No npm build script' },
   { id: 'ci.npm-script-path', severity: 'medium', description: 'npm script with a missing local target' },
   { id: 'ci.node-version', severity: 'low', description: 'No supported Node.js version declared' },
+  { id: 'ci.setup-version', severity: 'low', description: 'Workflow setup step without a runtime version' },
   { id: 'license.missing', severity: 'medium', description: 'No root license file found' },
   { id: 'community.contributing', severity: 'low', description: 'No CONTRIBUTING.md in the root or .github/' },
   { id: 'community.security', severity: 'low', description: 'No SECURITY.md in the root or .github/' },
