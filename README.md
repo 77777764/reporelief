@@ -28,6 +28,7 @@ RepoRelief turns visible repository signals into a prioritized queue with file-l
 | --- | --- |
 | “I'll write the docs later” | Finds missing setup, usage and testing sections |
 | “Where does this documentation link go?” | Resolves relative Markdown links and reports missing targets with source lines |
+| “Did we rename or fork this?” | Flags placeholder GitHub URLs such as `your-username/your-repo`, and `package.json` URLs or README workflow badges that name another repository |
 | “Does anyone still read this page?” | Lists Markdown files in `docs/` that no other page links to |
 | “Does this snippet still work?” | Finds unclosed code blocks and invalid `json` examples in Markdown, with line numbers |
 | “Are these years and versions still right?” | Finds copyright ranges that ended in an earlier year and install examples that name an old version |

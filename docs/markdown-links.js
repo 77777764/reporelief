@@ -253,6 +253,25 @@ const linkPattern = /(?<!\\)(!?)\[((?:!\[[^[\]]*\](?:\([^()]*\))?|\\.|[^[\]\\])*
 // Domains reserved for examples (RFC 2606).
 const placeholderUrl = /^https?:\/\/(?:[\w-]+\.)*example\.(?:com|net|org)(?![\w.-])/i;
 
+// The owner and name of a GitHub repository URL, including git+, ssh and github: forms.
+export function githubSlug(url) {
+  const match = /^(?:git\+)?(?:https?:\/\/(?:www\.)?github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:|github:)([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:[/?#]|$)/i.exec(url.trim());
+  return match ? { owner: match[1], name: match[2] } : null;
+}
+const templateWord = /^(?:your[-_]?[a-z0-9_-]*|x{3,})$/i;
+const genericWord = /^(?:user(?:name)?|owner|org(?:ani[sz]ation)?|repo(?:sitory)?|project|(?:repo|project|app)[-_]?name)$/i;
+// Template leftovers such as your-username/your-repo or username/repo. With ownerOnly, an
+// owner like your-username is enough; in docs it may be a deliberate fork placeholder.
+export function placeholderSlug({ owner, name }, { ownerOnly = false } = {}) {
+  return templateWord.test(name) || /^(?:repo|project|app)[-_]?name$/i.test(name) ||
+    (genericWord.test(owner) && genericWord.test(name)) ||
+    (templateWord.test(owner) && (ownerOnly || genericWord.test(name)));
+}
+const placeholderGithub = url => {
+  const slug = githubSlug(url);
+  return Boolean(slug) && /^https?:/i.test(url.trim()) && placeholderSlug(slug);
+};
+
 // Links that were never filled in: no text, no URL or a placeholder URL.
 export function emptyLinks(entries) {
   const found = [];
@@ -266,7 +285,7 @@ export function emptyLinks(entries) {
       const report = (link, problem) => found.push({ path, line: index + 1, link, problem });
       const definition = line.match(/^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)/);
       if (definition) {
-        if (placeholderUrl.test(definition[1])) report(definition[0].trim(), 'has a placeholder URL');
+        if (placeholderUrl.test(definition[1]) || placeholderGithub(definition[1])) report(definition[0].trim(), 'has a placeholder URL');
         continue;
       }
 
@@ -278,12 +297,28 @@ export function emptyLinks(entries) {
         const url = (bracketed ?? plain).trim();
         if (!url) report(link, 'has no URL');
         else if (!image && !label.trim()) report(link, 'has no link text');
-        else if (placeholderUrl.test(url)) report(link, 'has a placeholder URL');
+        else if (placeholderUrl.test(url) || placeholderGithub(url)) report(link, 'has a placeholder URL');
       }
     }
   }
 
   return found;
+}
+
+// Destinations of Markdown links, images and reference definitions outside code.
+export function markdownLinkUrls(text) {
+  const urls = [];
+  for (const [index, line] of visibleMarkdown(withoutComments(text), { inlineCode: true }).entries()) {
+    if (/^(?: {4}|\t)/.test(line)) continue;
+    const definition = line.match(/^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)/);
+    if (definition) {
+      urls.push({ line: index + 1, url: definition[1] });
+      continue;
+    }
+    const code = line.replace(/(`+).*?\1/g, code => 'x'.repeat(code.length));
+    for (const match of code.matchAll(linkPattern)) urls.push({ line: index + 1, url: (match[3] ?? match[4]).trim() });
+  }
+  return urls;
 }
 
 const markdownFile = /\.(?:md|markdown)$/i;

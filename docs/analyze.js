@@ -2,7 +2,7 @@ import { configName, matchesPart, parseConfig } from './config.js';
 import { undocumentedEnvKeys } from './env-keys.js';
 import { duplicateJsonKeys } from './json-keys.js';
 import { fenceProblems } from './markdown-fences.js';
-import { emptyLinks, leakedLocalPaths, missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
+import { emptyLinks, githubSlug, leakedLocalPaths, markdownLinkUrls, missingMarkdownLinks, orphanedDocs, placeholderSlug } from './markdown-links.js';
 import { staleCopyrights, staleVersions } from './stale-text.js';
 
 const sourcePattern =
@@ -462,6 +462,46 @@ export function analyze(
       ['No root license file found'],
       'Choose and add a license appropriate to the project.'
     );
+  }
+
+  // GitHub URLs left from a template, or pointing at another repository than package.json.
+  const fieldLine = (content, key) => content.split(/\r?\n/).findIndex(text => /^\s*"(\w+)"\s*:/.exec(text)?.[1] === key) + 1;
+  const urlOf = value => typeof value === 'string' ? value : typeof value?.url === 'string' ? value.url : null;
+  let repositorySlug = null;
+  for (const [path, content] of entries.filter(([path]) => /(?:^|\/)package\.json$/.test(path))) {
+    const manifest = parseManifest(content);
+    if (!manifest) continue;
+    const repository = urlOf(manifest.repository);
+    // npm also accepts the "owner/name" shorthand for a GitHub repository.
+    const own = repository && (githubSlug(repository) ?? githubSlug(/^[\w.-]+\/[\w.-]+$/.test(repository.trim()) ? `github:${repository}` : ''));
+    for (const [key, url] of [['repository', repository], ['bugs', urlOf(manifest.bugs)], ['homepage', urlOf(manifest.homepage)]]) {
+      const slug = url && (key === 'repository' ? own : githubSlug(url));
+      if (!slug) continue;
+      const line = fieldLine(content, key);
+      const other = path === 'package.json' && key !== 'repository' && own && !placeholderSlug(own, { ownerOnly: true }) &&
+        `${slug.owner}/${slug.name}`.toLowerCase() !== `${own.owner}/${own.name}`.toLowerCase();
+      if (placeholderSlug(slug, { ownerOnly: true }) || other) {
+        add(`docs.repo-url:${path}:${key}`, 'medium', 'Correct a GitHub repository URL',
+          [`${path}: ${key} ${url.trim()}`, ...(other ? [`${path}: repository ${own.owner}/${own.name}`] : [])],
+          'Point the URL at this repository. A placeholder or another repository usually remains from a template, a fork or a rename.',
+          [line ? { path, line } : { path }]);
+      }
+    }
+    if (path === 'package.json' && own && !placeholderSlug(own, { ownerOnly: true })) repositorySlug = own;
+  }
+  // GitHub Actions badges and workflow links in the README name the repository itself.
+  if (readme && /\.md$/i.test(readme[0]) && repositorySlug) {
+    const reported = new Set();
+    for (const { line, url } of markdownLinkUrls(readme[1])) {
+      if (reported.has(line)) continue;
+      const slug = /^https?:\/\/(?:www\.)?github\.com\/[\w.-]+\/[\w.-]+\/(?:actions\/workflows|workflows)\//i.test(url) && githubSlug(url);
+      if (!slug || `${slug.owner}/${slug.name}`.toLowerCase() === `${repositorySlug.owner}/${repositorySlug.name}`.toLowerCase()) continue;
+      add(`docs.repo-url:${readme[0]}:${line}`, 'medium', 'Correct a GitHub repository URL',
+        [`${readme[0]}:${line}: ${url}`, `package.json: repository ${repositorySlug.owner}/${repositorySlug.name}`],
+        'Point the URL at this repository. A placeholder or another repository usually remains from a template, a fork or a rename.',
+        [{ path: readme[0], line }]);
+      reported.add(line);
+    }
   }
 
   // Community files are readiness suggestions, not a review of their contents.
