@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { analyze } from '../src/analyze.js';
-import { createDemo, applyDemoFix } from '../docs/sample.js';
+import { createDemo, applyDemoFix, demoPresets } from '../docs/sample.js';
 import { exportMarkdown } from '../docs/i18n.js';
 
 test('workbench exports the whole current report locally and reports clipboard failures', async t => {
@@ -92,6 +92,20 @@ test('workbench exports the whole current report locally and reports clipboard f
   assert.match($('status').textContent, /copiado/);
   $('download-json').click();
   assert.deepEqual(JSON.parse(await downloads[2].blob.text()), updated, 'JSON must retain stable engine values across locale changes');
+
+  for (const preset of ['python', 'docs', 'node']) {
+    const sample = createDemo(preset);
+    const { id } = demoPresets[preset].fixes[0];
+    $(`preset-${preset}`).click();
+    await $('copy-markdown').click();
+    assert.equal(copied.at(-1), exportMarkdown(analyze(sample.files), 'pt-BR'), preset);
+    $('demo-fixes').listeners.click({ target: { closest: () => ({ dataset: { fix: id } }) } });
+    await $('copy-markdown').click();
+    assert.equal(copied.at(-1), exportMarkdown(analyze(applyDemoFix(sample, id).files), 'pt-BR'), preset);
+    $('reset-demo').click();
+    await $('copy-markdown').click();
+    assert.equal(copied.at(-1), exportMarkdown(analyze(sample.files), 'pt-BR'), `restart keeps the ${preset} preset`);
+  }
 
   clipboard.writeText = async () => { throw new Error('permission denied'); };
   await $('copy-markdown').click();
