@@ -109,6 +109,8 @@ const reportText = {
   'Document community behavior expectations and reporting channels.': 'Documente as expectativas de comportamento da comunidade e os canais de denúncia.',
   'Review modules without matching test names': 'Revisar módulos sem nomes de testes correspondentes',
   'Check existing integration coverage first; add behavior tests for uncovered boundaries and failure paths. Filename and directory matching is a heuristic, not coverage.': 'Verifique primeiro a cobertura de integração existente; adicione testes de comportamento para limites e falhas não cobertos. A correspondência de nomes e diretórios é uma heurística, não uma medição de cobertura.',
+  'Set a runtime version in the workflow': 'Definir a versão do ambiente de execução no workflow',
+  'Set the version input, or point the version file input at a file in the repository. Without either, the job may use whatever version the runner provides.': 'Defina a entrada de versão ou aponte a entrada de arquivo de versão para um arquivo do repositório. Sem nenhuma delas, o job pode usar qualquer versão fornecida pelo runner.',
   'Review common .gitignore entries': 'Revisar entradas comuns do .gitignore',
   'Add the listed patterns to the root .gitignore if they apply to this project.': 'Adicione os padrões listados ao .gitignore da raiz se forem aplicáveis ao projeto.',
   'Review unusually large files': 'Revisar arquivos de tamanho incomum',
@@ -143,6 +145,7 @@ export function translateReportText(value, locale) {
     .replace(/: (\d+) lines$/, ': $1 linhas')
     .replace(/(:\d+: \w+) is not in (\S*\.env\.example)$/, '$1 não está em $2')
     .replace(/(:\d+: ".*" )\(first at line (\d+)\)$/, '$1(primeira ocorrência na linha $2)')
+    .replace(/(:\d+: actions\/setup-\w+) has no (\w+-version)$/, '$1 não tem $2')
     .replace(/(:\d+: [`~]{3,}\S*) is never closed$/, '$1 nunca é fechado')
     .replace(/(:\d+: )expected (.+) but found /, (_, start, expected) =>
       `${start}esperado ${jsonParts[expected] ?? expected.replace(' or ', ' ou ')}, mas foi encontrado `)
