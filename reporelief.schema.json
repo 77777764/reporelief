@@ -54,6 +54,7 @@
         "ci.npm-lint": { "$ref": "#/$defs/level" },
         "ci.npm-build": { "$ref": "#/$defs/level" },
         "ci.npm-script-path": { "$ref": "#/$defs/level" },
+        "ci.npm-entry-path": { "$ref": "#/$defs/level" },
         "ci.node-version": { "$ref": "#/$defs/level" },
         "ci.setup-version": { "$ref": "#/$defs/level" },
         "ci.action-version": { "$ref": "#/$defs/level" },
