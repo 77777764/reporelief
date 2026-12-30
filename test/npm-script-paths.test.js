@@ -81,7 +81,7 @@ test('CLI includes missing npm script paths in the JSON report', async t => {
     severity: {
       'docs.readme': 'off', 'ci.missing': 'off', 'ci.npm-test': 'off', 'ci.npm-lint': 'off', 'ci.npm-build': 'off', 'ci.node-version': 'off',
       'license.missing': 'off', 'community.contributing': 'off', 'community.security': 'off',
-      'community.code-of-conduct': 'off', 'size': 'off', 'tests.mapping': 'off'
+      'community.code-of-conduct': 'off', 'community.pr-template': 'off', 'community.issue-template': 'off', 'size': 'off', 'tests.mapping': 'off'
     }
   }) + '\n');
   const result = spawnSync(process.execPath, [fileURLToPath(new URL('../bin/reporelief.js', import.meta.url)), root, '--json'], { encoding: 'utf8' });

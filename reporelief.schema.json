@@ -62,6 +62,8 @@
         "community.contributing": { "$ref": "#/$defs/level" },
         "community.security": { "$ref": "#/$defs/level" },
         "community.code-of-conduct": { "$ref": "#/$defs/level" },
+        "community.pr-template": { "$ref": "#/$defs/level" },
+        "community.issue-template": { "$ref": "#/$defs/level" },
         "tests.mapping": { "$ref": "#/$defs/level" },
         "files.gitignore": { "$ref": "#/$defs/level" },
         "files.large": { "$ref": "#/$defs/level" },

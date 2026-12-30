@@ -33,6 +33,8 @@ export const rules = [
   { id: 'community.contributing', severity: 'low', description: 'No CONTRIBUTING.md in the root or .github/' },
   { id: 'community.security', severity: 'low', description: 'No SECURITY.md in the root or .github/' },
   { id: 'community.code-of-conduct', severity: 'low', description: 'No CODE_OF_CONDUCT.md in the root or .github/' },
+  { id: 'community.pr-template', severity: 'low', description: 'No pull request template in the root, docs/ or .github/' },
+  { id: 'community.issue-template', severity: 'low', description: 'No issue template in .github/ISSUE_TEMPLATE/ or a legacy ISSUE_TEMPLATE.md' },
   { id: 'tests.mapping', severity: 'medium', description: 'Source module without a matching test name' },
   { id: 'files.gitignore', severity: 'low', description: 'Common patterns missing from the root .gitignore' },
   { id: 'files.large', severity: 'low', description: 'File over the maxFileSizeMB limit' },

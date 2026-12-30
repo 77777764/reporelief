@@ -618,6 +618,18 @@ export function analyze(
     add(id, 'low', 'Review missing community documentation', [name + ' (root or .github/)'], action);
   }
 
+  // GitHub reads a pull request template from the root, docs/ or .github/, as one file or a folder of
+  // them, and issue templates from .github/ISSUE_TEMPLATE/ or a legacy single file. Letter case is free.
+  // config.yml in that folder only configures the chooser.
+  if (!paths.some(path => /^(?:docs\/|\.github\/)?pull_request_template(?:\.md|\/[^/]+\.md)$/i.test(path)))
+    add('community.pr-template', 'low', 'Add a pull request template',
+      ['PULL_REQUEST_TEMPLATE.md (root, docs/ or .github/)'],
+      'Add a short checklist of the context and checks a reviewer needs.');
+  if (!paths.some(path => /^\.github\/issue_template\/(?!config\.ya?ml$)[^/]+\.(?:md|ya?ml)$/i.test(path) ||
+      /^(?:docs\/|\.github\/)?issue_template\.md$/i.test(path)))
+    add('community.issue-template', 'low', 'Add issue templates', ['.github/ISSUE_TEMPLATE/ folder'],
+      'Add bug report and feature request templates that ask for the version, the steps and the expected result.');
+
   const unmatched = sources
     .filter(([path]) => !testsFor(path).length)
     .map(([path]) => path);

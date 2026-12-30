@@ -1,6 +1,6 @@
 # RepoRelief maintenance plan
 
-2 files · 0 source files · 0 test files · 6 findings
+2 files · 0 source files · 0 test files · 8 findings
 
 ## [medium] Repair a missing local Markdown target
 
@@ -37,6 +37,18 @@ Document how to report security vulnerabilities privately.
 - CODE_OF_CONDUCT.md (root or .github/)
 
 Document community behavior expectations and reporting channels.
+
+## [low] Add a pull request template
+
+- PULL_REQUEST_TEMPLATE.md (root, docs/ or .github/)
+
+Add a short checklist of the context and checks a reviewer needs.
+
+## [low] Add issue templates
+
+- .github/ISSUE_TEMPLATE/ folder
+
+Add bug report and feature request templates that ask for the version, the steps and the expected result.
 
 ## Change review
 
