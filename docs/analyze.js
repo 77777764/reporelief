@@ -10,6 +10,43 @@ import { outdatedActions } from './workflow-actions.js';
 const sourcePattern =
   /\.(?:[cm]?[jt]sx?|py|go|rs|java|cs|cpp|c|h|rb|php|swift|kt)$/i;
 
+// Hide non-code text before matching braces. Keep offsets and line endings for evidence.
+const stringsAndComments = /"(?:\\[\s\S]|[^"\\\r\n])*"|'(?:\\[\s\S]|[^'\\\r\n])*'|`(?:\\[\s\S]|[^`\\])*`|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g;
+// After an expression introducer, a slash can open a regex literal containing quotes or braces.
+const regexLiteral = /(?:[=(:,!?]|\b(?:return|throw|case)\b)\s*\/(?![*/])(?:\\[^\r\n]|\[(?:\\[^\r\n]|[^\]\\\r\n])*\]|[^/\\[\r\n])+\/[a-z]*/;
+const jsTextTokens = new RegExp(stringsAndComments.source + '|' + regexLiteral.source, 'g');
+const generatedPath = /(?:^|\/)(?:dist|build|vendor|generated|__generated__|fixtures?|__fixtures__)\/|\.min\.[cm]?js$/i;
+
+function emptyCatchLines(path, content) {
+  if (!content.includes('catch') || !/\.(?:[cm]?[jt]s|[jt]sx)$/i.test(path) || generatedPath.test(path) || /@generated\b/.test(content.slice(0, 500))) return [];
+
+  const code = content.replace(jsTextTokens, token => token.replace(/[^\r\n]/g, ' '));
+  const emptyHandler = /\s*catch\s*(?:\([^()]*\)\s*)?\{(\s*)\}/y;
+  const braces = [];
+  const lines = [];
+  let line = 1;
+  let cursor = 0;
+  for (const token of code.matchAll(/\btry\s*\{|[{}]/g)) {
+    if (token[0] !== '}') {
+      braces.push(token[0] !== '{');
+      continue;
+    }
+    if (!braces.pop()) continue;
+    emptyHandler.lastIndex = token.index + 1;
+    const handler = emptyHandler.exec(code);
+    if (!handler) continue;
+    // Comments and string statements inside the handler count as intentional content.
+    const end = emptyHandler.lastIndex - 1;
+    if (/\S/.test(content.slice(end - handler[1].length, end))) continue;
+
+    const offset = handler.index + handler[0].indexOf('catch');
+    line += (content.slice(cursor, offset).match(/\r\n|[\r\n]/g) || []).length;
+    cursor = offset;
+    lines.push(line);
+  }
+  return lines;
+}
+
 const testPattern =
   /(?:^|\/)(?:tests?|__tests__|specs?|__specs__)(?:\/|$)|(?:^|\/)(?:test|spec)[._-][^/]+$|[._-](?:test|spec)\.[^/]+$|(?:Tests?|Specs?)\.[^/]+$/;
 
@@ -833,6 +870,18 @@ export function analyze(
         markers,
         'Validate each marker and convert actionable work into a scoped issue.',
         markerLocations
+      );
+    }
+
+    const silent = emptyCatchLines(path, content);
+    if (silent.length) {
+      add(
+        `empty-catch:${path}`,
+        'low',
+        'Review empty catch blocks',
+        silent.map(line => `${path}:${line}`),
+        'Handle, log or rethrow the error, or say in a comment why it is safe to ignore.',
+        includeLocations ? silent.map(line => ({ path, line })) : []
       );
     }
   }
