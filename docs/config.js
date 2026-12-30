@@ -29,6 +29,7 @@ export const rules = [
   { id: 'community.security', severity: 'low', description: 'No SECURITY.md in the root or .github/' },
   { id: 'community.code-of-conduct', severity: 'low', description: 'No CODE_OF_CONDUCT.md in the root or .github/' },
   { id: 'tests.mapping', severity: 'medium', description: 'Source module without a matching test name' },
+  { id: 'files.gitignore', severity: 'low', description: 'Common patterns missing from the root .gitignore' },
   { id: 'files.large', severity: 'low', description: 'File over the maxFileSizeMB limit' },
   { id: 'files.line-endings', severity: 'low', description: 'Mixed CRLF and LF endings with no line-ending rule file' },
   { id: 'files.trailing-whitespace', severity: 'low', description: 'Trailing whitespace in text files' },
@@ -45,7 +46,7 @@ const relative = value => typeof value === 'string' && value.length > 0 &&
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Match * and ? within one segment without running a user-supplied regexp.
-function matchesPart(glob, text) {
+export function matchesPart(glob, text) {
   let p = 0, i = 0, star = -1, retry = 0;
   while (i < text.length) {
     if (glob[p] === '*') { star = p++; retry = i; }

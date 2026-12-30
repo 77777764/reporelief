@@ -1,4 +1,4 @@
-import { configName, parseConfig } from './config.js';
+import { configName, matchesPart, parseConfig } from './config.js';
 import { undocumentedEnvKeys } from './env-keys.js';
 import { duplicateJsonKeys } from './json-keys.js';
 import { fenceProblems } from './markdown-fences.js';
@@ -487,6 +487,29 @@ export function analyze(
       'Check existing integration coverage first; add behavior tests for uncovered boundaries and failure paths. Filename and directory matching is a heuristic, not coverage.',
       unmatched.map(path => ({ path }))
     );
+  }
+
+  const gitignore = entries.find(([path]) => path === '.gitignore');
+  if (gitignore) {
+    // Check root names only. Later patterns can undo an earlier match.
+    const names = ['.DS_Store', 'Thumbs.db', 'node_modules/', '.env'];
+    const ignored = new Set();
+    for (const line of gitignore[1].split(/\r?\n/)) {
+      if (!line || line.startsWith('#')) continue;
+      const pattern = line.trimEnd().replace(/^!?(?:\*\*\/|\/)?/, '').replace(/\/\*\*$/, '/');
+      for (const name of names) {
+        if (pattern.endsWith('/') && !name.endsWith('/')) continue;
+        if (!matchesPart(pattern.replace(/\/$/, ''), name.replace(/\/$/, ''))) continue;
+        if (line.startsWith('!')) ignored.delete(name);
+        else ignored.add(name);
+      }
+    }
+    const missing = names.filter(name => !ignored.has(name));
+    if (missing.length) {
+      add('files.gitignore', 'low', 'Review common .gitignore entries', missing,
+        'Add the listed patterns to the root .gitignore if they apply to this project.',
+        [{ path: '.gitignore' }]);
+    }
   }
 
   const large = [...sizes]
