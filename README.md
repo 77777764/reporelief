@@ -38,6 +38,7 @@ RepoRelief turns visible repository signals into a prioritized queue with file-l
 | “Is this file finished?” | Lists empty files in `docs/` and `scripts/`, other than markers such as `.gitkeep` and `__init__.py` |
 | “Why is this setting ignored?” | Finds duplicate keys in JSON files, with line numbers |
 | “I'm afraid to touch this file” | Highlights large modules and suggests characterization tests |
+| “Why did this fail silently?” | Finds empty `catch` blocks in JavaScript and TypeScript that neither handle the error nor say why it is ignored |
 | “What do I review?” | Builds a change checklist and lists matching tests from a Git diff |
 | “Checks only run on my machine” | Detects missing GitHub Actions workflows and gaps in declared npm scripts |
 | “Can we reuse this?” | Detects a missing root license, or a `package.json` license that names another license than the license file next to it |
