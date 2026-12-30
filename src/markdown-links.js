@@ -329,7 +329,12 @@ const projectPath = /(?<![\w.~/\\:@$-])(?:\.\/)?(?:src|scripts|bin|docs|test)\/[
 // Fenced and indented code, globs, placeholders, absolute paths and URLs are skipped.
 export function staleInlineCodePaths(entries, availablePaths) {
   const known = new Set(availablePaths.map(normalize));
-  const exists = path => known.has(path) || [...known].some(item => item.startsWith(`${path}/`));
+  const dirs = new Set();
+  for (const item of known) {
+    const parts = item.split('/');
+    for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/'));
+  }
+  const exists = path => known.has(path) || dirs.has(path);
   const found = [];
 
   for (const [source, text] of entries) {
@@ -343,7 +348,7 @@ export function staleInlineCodePaths(entries, availablePaths) {
       for (const [, , code] of line.matchAll(/(`+)(.+?)\1/g)) {
         for (const [match] of code.matchAll(projectPath)) {
           // A :line suffix or sentence punctuation is not part of the name.
-          const path = match.replace(/^\.\//, '').replace(/(?::\d+(?::\d+)?)?[.:!?]*$/, '');
+          const path = match.replace(/^\.\//, '').replace(/#.*$/, '').replace(/(?::\d+(?::\d+)?)?[.:!?]*$/, '');
           if (/[*?[\]{}<>$|&=]|:\/\/|\.\.\./.test(path) || reported.has(path)) continue;
           reported.add(path);
           if (!exists(normalize(path))) found.push({ source, line: index + 1, path });

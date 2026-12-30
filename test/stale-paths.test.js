@@ -17,12 +17,13 @@ const evidence = (text, extra) => run(text, extra).flatMap(f => f.evidence);
 
 test('reports inline code paths that are missing from the inventory, with their line', () => {
   assert.deepEqual(
-    evidence('# Setup\n\nRun `node scripts/old.js` then read `docs/legacy.md`.\n\n- `bin/cli.js --help`\n- `./test/unit.test.js`'),
+    evidence('# Setup\n\nRun `node scripts/old.js` then read `docs/legacy.md`.\n\n- `bin/cli.js --help`\n- `./test/unit.test.js`\n- `docs/gone.md#x`'),
     [
       'README.md:3: scripts/old.js',
       'README.md:3: docs/legacy.md',
       'README.md:5: bin/cli.js',
-      'README.md:6: test/unit.test.js'
+      'README.md:6: test/unit.test.js',
+      'README.md:7: docs/gone.md'
     ]
   );
   const [finding] = run('Use `src/gone.js`.');
@@ -31,7 +32,7 @@ test('reports inline code paths that are missing from the inventory, with their 
 });
 
 test('accepts files, directories and trailing punctuation that exist', () => {
-  assert.deepEqual(evidence('`node scripts/build.js` and `src/` and `docs/guide.md`, `src/index.js:12` ("`docs/guide.md.`")'), []);
+  assert.deepEqual(evidence('`node scripts/build.js` and `src/` and `docs/guide.md`, `src/index.js:12` ("`docs/guide.md.`") and `docs/guide.md#install`'), []);
   assert.deepEqual(evidence('See `docs/other.md`.', { 'docs/other.md': '' }), []);
 });
 
