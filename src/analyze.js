@@ -2,7 +2,7 @@ import { configName, matchesPart, parseConfig } from './config.js';
 import { undocumentedEnvKeys } from './env-keys.js';
 import { duplicateJsonKeys } from './json-keys.js';
 import { fenceProblems } from './markdown-fences.js';
-import { emptyLinks, leakedLocalPaths, missingMarkdownLinks, orphanedDocs } from './markdown-links.js';
+import { emptyLinks, leakedLocalPaths, missingMarkdownLinks, orphanedDocs, staleInlineCodePaths } from './markdown-links.js';
 import { staleCopyrights, staleVersions } from './stale-text.js';
 
 const sourcePattern =
@@ -267,6 +267,17 @@ export function analyze(
       [`${path}:${line}: ${link} ${problem}`],
       'Add the missing text or the real URL, or remove the link.',
       [{ path, line }]
+    );
+  }
+
+  for (const { source, line, path } of staleInlineCodePaths(entries, inventory)) {
+    add(
+      `docs.stale-path:${source}:${line}:${path}`,
+      'low',
+      'Update a path in inline code that no longer exists',
+      [`${source}:${line}: ${path}`],
+      'Point the documentation at the current file, or remove the reference. Paths are read from the repository root and only local existence is checked.',
+      [{ path: source, line }]
     );
   }
 

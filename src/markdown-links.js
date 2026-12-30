@@ -322,6 +322,39 @@ export function orphanedDocs(entries, links) {
   ].some(target => [...linkedBy.get(target) ?? []].some(source => source !== path)));
 }
 
+const projectPath = /(?<![\w.~/\\:@$-])(?:\.\/)?(?:src|scripts|bin|docs|test)\/[^\s"'`,;()]*/g;
+
+// Repository paths such as `node scripts/old.js` in inline code that match neither a scanned
+// file nor a directory. Paths are read from the repository root, as a command would run.
+// Fenced and indented code, globs, placeholders, absolute paths and URLs are skipped.
+export function staleInlineCodePaths(entries, availablePaths) {
+  const known = new Set(availablePaths.map(normalize));
+  const exists = path => known.has(path) || [...known].some(item => item.startsWith(`${path}/`));
+  const found = [];
+
+  for (const [source, text] of entries) {
+    if (!markdownFile.test(source)) continue;
+    const lines = visibleMarkdown(withoutComments(text.replace(/^\uFEFF/, '')), { inlineCode: true });
+
+    for (const [index, line] of lines.entries()) {
+      if (/^(?: {4}|\t)/.test(line)) continue;
+      const reported = new Set();
+
+      for (const [, , code] of line.matchAll(/(`+)(.+?)\1/g)) {
+        for (const [match] of code.matchAll(projectPath)) {
+          // A :line suffix or sentence punctuation is not part of the name.
+          const path = match.replace(/^\.\//, '').replace(/(?::\d+(?::\d+)?)?[.:!?]*$/, '');
+          if (/[*?[\]{}<>$|&=]|:\/\/|\.\.\./.test(path) || reported.has(path)) continue;
+          reported.add(path);
+          if (!exists(normalize(path))) found.push({ source, line: index + 1, path });
+        }
+      }
+    }
+  }
+
+  return found;
+}
+
 const docFilePattern = /\.(?:md|markdown|mdx|txt|rst|adoc)$/i;
 const localPathPattern = /(?:^|[^A-Za-z0-9_./\\-])((?:\/Users\/[A-Za-z0-9._-]+(?:\/[^\s)"'`<>]+)*|\/home\/[A-Za-z0-9._-]+(?:\/[^\s)"'`<>]+)*|[A-Za-z]:(?:\\|\/)Users(?:\\|\/)[A-Za-z0-9._-]+(?:(?:\\|\/)[^\s)"'`<>]+)*))/g;
 const placeholderUser = /^(?:user|username|name|your[-_]?name|your[-_]?user|example|me|dev)$/i;

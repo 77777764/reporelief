@@ -44,13 +44,13 @@ RepoRelief turns visible repository signals into a prioritized queue with file-l
 
 Browse the [tiny fixture repository](examples/neglected-repo/) and its [generated Markdown report](examples/maintenance-plan.md).
 
-The fixture intentionally contains a broken link on line 4 of `docs/guide.md`:
+The fixture intentionally contains a broken link on line 4 of `examples/neglected-repo/docs/guide.md`:
 
 ```text
 docs/guide.md:4: ./setup.md -> docs/setup.md
 ```
 
-Fix it by restoring `docs/setup.md` or updating the link from the guide's directory.
+Fix it by restoring `examples/neglected-repo/docs/setup.md` or updating the link from the guide's directory.
 
 ```bash
 node bin/reporelief.js examples/neglected-repo
@@ -59,6 +59,8 @@ node bin/reporelief.js examples/neglected-repo
 Relative inline links, images and defined reference links are checked against the local path inventory. Query strings and fragments are stripped for path lookup; URL-encoded filenames are decoded. Directories count as existing targets. `#anchor` links, in the same file or in another scanned Markdown file, are compared with GitHub-style heading slugs, HTML `id`/`name` values and `{#custom-id}` suffixes, ignoring case. External URLs, root-relative paths, HTML links, HTML comments and fenced/inline code examples are not validated. This is a bounded Markdown heuristic, not a full CommonMark parser. Excluded files and directories can appear missing; no instruction correctness is inferred.
 
 Links without text (`[](url)`), without a URL (`[text]()`) or to a reserved example domain such as `https://example.com` are reported with their line (`docs.empty-link`). Images without alt text are accepted. Code blocks and inline code are skipped.
+
+Inline code that names a file under `src/`, `scripts/`, `bin/`, `docs/` or `test/`, (for example a `node` command on a script file) is reported as a low-priority finding with its line (`docs.stale-path`) when that path is not in the scanned inventory. Paths are read from the repository root; a directory counts as existing, and a `:line` suffix or closing punctuation is ignored. Globs, `<placeholders>`, `$variables`, absolute and `../` paths and URLs are skipped. Fenced and indented code blocks and HTML comments are not read, because they often show output or examples. Generated files that are not committed can appear missing; set the rule to `off` or add the path to `ignore` in `.reporeliefrc.json`.
 
 Markdown files in a `docs/` or `doc/` folder are listed as a low-priority finding (`docs.orphan`) when no other scanned Markdown page links to them. Root-relative links, HTML links, links without the `.md` extension and links to the file's folder all count. README, index and summary pages, changelogs, licenses and community files are left out. Navigation files such as `mkdocs.yml` are not read, so turn the rule off if your site lists its pages there.
 
