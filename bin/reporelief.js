@@ -12,6 +12,7 @@ import { healthScore, scoreSummary } from '../src/score.js';
 import { watchDirectories } from '../src/watch.js';
 import { copyText } from '../src/clipboard.js';
 import { suggestLinkFixes, unifiedDiff, writeLinkFix } from '../src/fix-links.js';
+import { appendDiff, safeFixes } from '../src/fix-safe.js';
 import { parseArgs, stripVTControlCharacters } from 'node:util';
 
 function usageError(message) {
@@ -41,6 +42,7 @@ try {
       copy: { type: 'boolean' },
       'no-color': { type: 'boolean' },
       'fix-links': { type: 'boolean' },
+      'fix-safe': { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       write: { type: 'boolean' },
       watch: { type: 'boolean' },
@@ -62,6 +64,7 @@ if (values.help) {
        reporelief [directory] --init-checklist [--config PATH] [--output FILE] [--copy]
        reporelief [directory] --init [--force] [--config PATH]
        reporelief [directory] --fix-links [--dry-run | --write] [--config PATH]
+       reporelief [directory] --fix-safe [--dry-run | --write] [--config PATH]
        reporelief --list-rules [--format table|json]
 --output FILE saves the report to a new UTF-8 file and creates parent directories.
 --copy also puts the report on the clipboard with pbcopy, clip, wl-copy, xclip or xsel.
@@ -79,6 +82,8 @@ Default output is Markdown. --json aliases --format json.
 --init writes a starter config and refuses to replace one unless --force is given.
 --watch audits again after a file changes and stops with Ctrl+C. Ignored directories are not watched.
 --fix-links previews a unified diff. Add --write to apply the suggested edits.
+--fix-safe previews appending the patterns files.gitignore lists and the newlines files.final-newline reports.
+Add --write to apply them. It never deletes, creates or rewrites content.
 --list-rules prints every rule ID, its default severity and a one-line description, then exits without scanning.
 Test matching is a filename heuristic. Coverage is never measured.`);
   process.exit(0);
@@ -101,21 +106,24 @@ const skipRules = parseRules('skip', values.skip);
 const checklist = values['init-checklist'];
 if (values['diff-only'] && values.changed !== undefined) usageError('--diff-only and --changed cannot be used together.');
 if (values.init) {
-  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'fix-links', 'dry-run', 'write', 'output', 'copy', 'only', 'skip', 'list-rules']) {
+  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'fix-links', 'fix-safe', 'dry-run', 'write', 'output', 'copy', 'only', 'skip', 'list-rules']) {
     if (key in values) usageError('--' + key + ' and --init cannot be used together.');
   }
 } else if (values.force) usageError('--force requires --init.');
 const fixLinks = values['fix-links'];
-if (fixLinks) {
+const fixSafe = values['fix-safe'];
+if (fixLinks && fixSafe) usageError('--fix-links and --fix-safe cannot be used together.');
+if (fixLinks || fixSafe) {
+  const mode = fixLinks ? '--fix-links' : '--fix-safe';
   for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'output', 'copy', 'only', 'skip', 'list-rules']) {
-    if (key in values) usageError('--' + key + ' and --fix-links cannot be used together.');
+    if (key in values) usageError('--' + key + ' and ' + mode + ' cannot be used together.');
   }
   if (values.write && values['dry-run']) usageError('--dry-run and --write cannot be used together.');
 } else if (values.write || values['dry-run']) {
-  usageError('--dry-run and --write require --fix-links.');
+  usageError('--dry-run and --write require --fix-links or --fix-safe.');
 }
 if (values.watch) {
-  for (const key of ['init', 'init-checklist', 'fix-links', 'output', 'copy', 'fail-on', 'min-score', 'json', 'list-rules']) {
+  for (const key of ['init', 'init-checklist', 'fix-links', 'fix-safe', 'output', 'copy', 'fail-on', 'min-score', 'json', 'list-rules']) {
     if (key in values) usageError('--' + key + ' and --watch cannot be used together.');
   }
   if (!['table', 'markdown', undefined].includes(values.format)) usageError('--watch prints a table or Markdown.');
@@ -297,6 +305,32 @@ async function repairLinks() {
     'Dry run: ' + count + ' can be updated.' + (links ? ' Add --write to edit the files.' : ''));
 }
 
+// Appends only, from the same findings the audit reports, so ignores and severity apply.
+async function applySafeFixes() {
+  skipManagedFiles();
+  const { findings } = analyze(files, [], availablePaths, new Map(), config, {
+    includeLocations: true, currentYear: new Date().getFullYear(), sizes, directories
+  });
+  const fixes = safeFixes(findings, files);
+  process.stdout.write(fixes.map(appendDiff).join(''));
+  let applied = 0;
+  for (const fix of fixes) {
+    if (values.write) {
+      try {
+        if (!(await writeLinkFix(root, fix))) throw new Error('file changed during the scan or is not UTF-8');
+      } catch (error) {
+        console.error('Not written: %s (%s).', fix.path, error.message);
+        process.exitCode = 1;
+        continue;
+      }
+    }
+    applied++;
+  }
+  const count = applied + (applied === 1 ? ' file' : ' files');
+  console.error(values.write ? 'Fixed ' + count + '.' :
+    'Dry run: ' + count + ' can be fixed.' + (applied ? ' Add --write to edit the files.' : ''));
+}
+
 // Run each audit in its own process, so it starts from a clean state.
 async function watchAudits() {
   const configPath = values.config === undefined ? join(root, configName) : resolve(values.config);
@@ -445,6 +479,7 @@ try {
     }
     await walk('', scope);
     if (fixLinks) await repairLinks();
+    else if (fixSafe) await applySafeFixes();
     else await report(scope);
   }
 } catch (error) { console.error('RepoRelief: %s', error.message); process.exitCode = 1; }

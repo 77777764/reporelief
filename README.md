@@ -369,6 +369,16 @@ The first command prints a unified diff. Review it before applying changes with 
 </details>
 
 <details>
+<summary><strong>Preview safe hygiene fixes</strong></summary>
+
+    node bin/reporelief.js /path/to/your/project --fix-safe
+    node bin/reporelief.js /path/to/your/project --fix-safe --write
+
+The first command prints a unified diff and writes nothing; `--dry-run` says so explicitly. With `--write` it appends the patterns `files.gitignore` lists as missing to the root `.gitignore`, and the final newline to each file `files.final-newline` reports, keeping CRLF where a file uses it. It never creates, deletes or rewrites content. The fixes come from the audit's own findings, so ignore rules and severity overrides apply, and a second run after `--write` has nothing left to change. A file that changed since the scan, or is not a regular UTF-8 file, is skipped and reported, with exit status 1. Use it separately from `--fix-links` and from report and checklist options.
+
+</details>
+
+<details>
 <summary><strong>Use it in your GitHub Actions pipeline</strong></summary>
 
 After checking out your project and setting up Node.js 22:
