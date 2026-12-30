@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { analyze } from '../src/analyze.js';
-import { configName, maxConfigBytes, parseConfig } from '../src/config.js';
+import { configName, ignoreFileName, maxConfigBytes, parseConfig, parseIgnoreFile } from '../src/config.js';
 import { buildPrPayload, postStickyComment } from '../src/pr-upkeep.js';
 
 const ignored = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', 'coverage', '.next', '.venv', '__pycache__']);
@@ -49,15 +49,20 @@ function scanRevision(repo, commit) {
     const [mode, type, oid, size] = record.slice(0, tab).trim().split(/\s+/);
     return { mode, type, oid, size: Number(size), path: record.slice(tab + 1) };
   });
-  const configEntry = entries.find(entry => entry.path === configName && entry.mode !== '120000');
+  function readSettings(name) {
+    const entry = entries.find(item => item.path === name && item.mode !== '120000');
+    if (!entry) return undefined;
+    if (entry.type !== 'blob' || entry.size > maxConfigBytes) {
+      throw new Error(name + ': expected a regular file of at most 512 KB');
+    }
+    return git(repo, ['cat-file', 'blob', entry.oid], { encoding: 'utf8' });
+  }
+
   let config;
   try {
-    if (configEntry && (configEntry.type !== 'blob' || configEntry.size > maxConfigBytes)) {
-      throw new Error('expected a regular file of at most 512 KB');
-    }
-    config = parseConfig(configEntry && git(repo, ['cat-file', 'blob', configEntry.oid], { encoding: 'utf8' }));
+    config = parseConfig(readSettings(configName), parseIgnoreFile(readSettings(ignoreFileName)));
   } catch (error) {
-    throw new Error(configName + ' at ' + commit + ': ' + error.message);
+    throw new Error(configName + ' / ' + ignoreFileName + ' at ' + commit + ': ' + error.message);
   }
 
   const availablePaths = [];

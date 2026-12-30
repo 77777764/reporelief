@@ -1,4 +1,4 @@
-import { configName, maxConfigBytes, parseConfig } from './config.js';
+import { configName, ignoreFileName, maxConfigBytes, parseConfig, parseIgnoreFile } from './config.js';
 import { analyze } from './analyze.js';
 import { t, localizeReport, exportMarkdown } from './i18n.js?v=20261230-presets';
 import { createDemo, applyDemoFix, demoPresets } from './sample.js?v=20261230-presets';
@@ -164,10 +164,12 @@ $('folder').addEventListener('change', async event => {
     let total = 0;
     const relativePath = file => file.webkitRelativePath.split('/').slice(1).join('/');
     const configFile = selected.find(file => relativePath(file) === configName);
+    const ignoreFile = selected.find(file => relativePath(file) === ignoreFileName);
     let config;
     try {
-      if (configFile?.size > maxConfigBytes) throw new Error();
-      config = parseConfig(await configFile?.text());
+      if (configFile?.size > maxConfigBytes || ignoreFile?.size > maxConfigBytes) throw new Error();
+      // Read only when selected, so a folder without one waits on nothing more.
+      config = parseConfig(await configFile?.text(), parseIgnoreFile(ignoreFile ? await ignoreFile.text() : ''));
     } catch { throw new Error('badConfig'); }
     const retained = [];
     for (const file of selected) {

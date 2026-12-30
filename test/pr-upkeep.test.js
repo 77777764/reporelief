@@ -150,6 +150,8 @@ test('scan compares the merge base and applies each revision’s repository conf
     git('commit', '-m', 'common ancestor');
 
     git('switch', '-c', 'feature');
+    await writeFile(join(root, '.reporeliefignore'), '# feature-specific exclusions\nrobots.js\n');
+    await writeFile(join(root, 'robots.js'), '// TODO: generated\n');
     await mkdir(join(root, 'generated'));
     await writeFile(join(root, 'generated', 'skip.js'), '');
     await writeFile(join(root, 'README.md'), 'Setup usage testing\n\n[existing](old.md)\n[new](new.md)\n');
@@ -168,7 +170,7 @@ test('scan compares the merge base and applies each revision’s repository conf
     const payload = JSON.parse(await readFile(output, 'utf8'));
     assert.equal(payload.count, 1);
     assert.match(payload.body, /new\.md/);
-    assert.doesNotMatch(payload.body, /old\.md|skip\.js/);
+    assert.doesNotMatch(payload.body, /old\.md|skip\.js|robots\.js/);
     assert.equal(git('branch', '--show-current').trim(), 'main');
   } finally {
     await rm(root, { recursive: true, force: true });
