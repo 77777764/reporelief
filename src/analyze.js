@@ -5,6 +5,7 @@ import { fenceProblems } from './markdown-fences.js';
 import { emptyLinks, leakedLocalPaths, missingMarkdownLinks, orphanedDocs, staleInlineCodePaths } from './markdown-links.js';
 import { unversionedSetups } from './setup-versions.js';
 import { staleCopyrights, staleVersions } from './stale-text.js';
+import { outdatedActions } from './workflow-actions.js';
 
 const sourcePattern =
   /\.(?:[cm]?[jt]sx?|py|go|rs|java|cs|cpp|c|h|rb|php|swift|kt)$/i;
@@ -416,6 +417,17 @@ export function analyze(
       [`${path}:${line}: actions/setup-${name} has no ${name}-version`],
       'Set the version input, or point the version file input at a file in the repository. Without either, the job may use whatever version the runner provides.',
       [{ path, line }]
+    );
+  }
+
+  for (const { path, uses } of outdatedActions(entries)) {
+    add(
+      `ci.action-version:${path}`,
+      'medium',
+      'Update outdated GitHub Actions',
+      uses.map(({ line, action, major, since }) => `${path}:${line}: ${action}@v${major} -> v${since}`),
+      'These major versions need a Node.js runtime that GitHub has retired. Check each action for its latest major release and read its release notes before updating.',
+      uses.map(({ line }) => ({ path, line }))
     );
   }
 
