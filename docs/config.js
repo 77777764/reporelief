@@ -12,6 +12,7 @@ export const rules = [
   { id: 'docs.anchor', severity: 'medium', description: 'Markdown link to a missing heading anchor' },
   { id: 'docs.empty-link', severity: 'medium', description: 'Markdown link with a placeholder destination' },
   { id: 'docs.stale-path', severity: 'low', description: 'Inline code path in Markdown that no longer exists' },
+  { id: 'docs.repo-url', severity: 'medium', description: 'GitHub URL with a placeholder or another repository than package.json' },
   { id: 'docs.orphan', severity: 'low', description: 'Doc page that no other page links to' },
   { id: 'docs.local-paths', severity: 'medium', description: 'Leaked personal absolute path in documentation' },
   { id: 'docs.fence', severity: 'medium', description: 'Unclosed Markdown code fence' },

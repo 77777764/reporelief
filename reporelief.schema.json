@@ -41,6 +41,7 @@
         "docs.anchor": { "$ref": "#/$defs/level" },
         "docs.empty-link": { "$ref": "#/$defs/level" },
         "docs.stale-path": { "$ref": "#/$defs/level" },
+        "docs.repo-url": { "$ref": "#/$defs/level" },
         "docs.orphan": { "$ref": "#/$defs/level" },
         "docs.fence": { "$ref": "#/$defs/level" },
         "docs.json": { "$ref": "#/$defs/level" },
