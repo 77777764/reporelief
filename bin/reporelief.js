@@ -12,7 +12,7 @@ import { healthScore, scoreSummary } from '../src/score.js';
 import { watchDirectories } from '../src/watch.js';
 import { copyText } from '../src/clipboard.js';
 import { suggestLinkFixes, unifiedDiff, writeLinkFix } from '../src/fix-links.js';
-import { parseArgs } from 'node:util';
+import { parseArgs, stripVTControlCharacters } from 'node:util';
 
 function usageError(message) {
   console.error('RepoRelief: ' + message);
@@ -39,6 +39,7 @@ try {
       config: { type: 'string' },
       output: { type: 'string' },
       copy: { type: 'boolean' },
+      'no-color': { type: 'boolean' },
       'fix-links': { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       write: { type: 'boolean' },
@@ -56,7 +57,7 @@ if (values.help) {
   console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif|html|csv] [--changed BASE | --diff-only]
                    [--fail-on high|medium|low] [--score] [--min-score 0-100]
                    [--only RULE[,RULE...]] [--skip RULE[,RULE...]]
-                   [--json] [--config PATH] [--output FILE] [--copy]
+                   [--json] [--config PATH] [--output FILE] [--copy] [--no-color]
        reporelief [directory] --watch [--format table|markdown] [--changed BASE | --diff-only] [--score] [--config PATH]
        reporelief [directory] --init-checklist [--config PATH] [--output FILE] [--copy]
        reporelief [directory] --init [--force] [--config PATH]
@@ -64,6 +65,7 @@ if (values.help) {
        reporelief --list-rules [--format table|json]
 --output FILE saves the report to a new UTF-8 file and creates parent directories.
 --copy also puts the report on the clipboard with pbcopy, clip, wl-copy, xclip or xsel.
+--no-color removes ANSI escape codes from table, Markdown and checklist output. This is automatic when NO_COLOR is set or stdout is not a terminal.
 --config PATH overrides the default .reporeliefrc.json in the scanned directory.
 Default output is Markdown. --json aliases --format json.
 --format csv writes severity,rule_id,file,line,message with one row per finding location.
@@ -158,6 +160,9 @@ if (values.config !== undefined && (!values.config || values.config.startsWith('
 if (values.output !== undefined && (!values.output || values.output.startsWith('-'))) {
   usageError('--output requires a file path');
 }
+// File names and headings from the scanned project can carry ANSI codes into the report.
+const noColor = values['no-color'] || Boolean(process.env.NO_COLOR) || !process.stdout.isTTY;
+const plain = text => noColor ? stripVTControlCharacters(text) : text;
 const directory = positionals[0] ?? '.';
 let root, config;
 
@@ -316,7 +321,7 @@ async function watchAudits() {
       child = execFile(process.execPath, args, { encoding: 'utf8', maxBuffer: 100000000 }, (error, stdout, stderr) => {
         child = undefined;
         if (stopped) return done();
-        if (process.stdout.isTTY) process.stdout.write('\x1b[2J\x1b[H');
+        if (!noColor) process.stdout.write('\x1b[2J\x1b[H');
         process.stdout.write(stdout);
         process.stderr.write(stderr || (error ? `RepoRelief: ${error.message}\n` : ''));
         console.error('\n[%s] Watching for changes. Press Ctrl+C to stop.', new Date().toLocaleTimeString());
@@ -414,8 +419,8 @@ function toTable(report) {
   const lines = [...(report.score ? [scoreSummary(report.score)] : []), 'Priority  Finding | Evidence | Action'];
   for (const priority of priorities) {
     for (const item of report.findings.filter(f => f.priority === priority)) {
-      lines.push([priority.padEnd(8) + '  ' + item.title, item.evidence.join(', '), item.action]
-        .join(' | ').replace(/[\x00-\x1f\x7f]/g, ' '));
+      lines.push(plain([priority.padEnd(8) + '  ' + item.title, item.evidence.join(', '), item.action]
+        .join(' | ')).replace(/[\x00-\x1f\x7f]/g, ' '));
     }
   }
   if (!report.findings.length) lines.push('No findings.');
@@ -458,9 +463,9 @@ async function report(scope) {
   });
   const score = healthScore(report.findings);
   if (values.score) report.score = score;
-  const text = checklist ? toChecklist(report) : format === 'csv' ? toCsv(report) :
+  const text = checklist ? plain(toChecklist(report)) : format === 'csv' ? toCsv(report) :
     (format === 'json' ? JSON.stringify(report, null, 2) : format === 'sarif' ? JSON.stringify(toSarif(report), null, 2) :
-      format === 'table' ? toTable(report) : format === 'html' ? toHtml(report) : withScore(toMarkdown(report), report.score)) + '\n';
+      format === 'table' ? toTable(report) : format === 'html' ? toHtml(report) : plain(withScore(toMarkdown(report), report.score))) + '\n';
   if (values.output === undefined) process.stdout.write(text);
   else {
     const target = resolve(values.output);
