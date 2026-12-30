@@ -163,3 +163,12 @@ test('the CLI reads sizes without contents and skips ignored, LFS and dependency
     .map(r => r.locations[0].physicalLocation.artifactLocation.uri).sort();
   assert.deepEqual(uris, ['data%20%C3%BC.bin', 'demo.png']);
 });
+
+test('root .gitignore distinguishes the directory from its descendants', () => {
+  const checked = patterns => found('files.gitignore', {
+    '.gitignore': ['.DS_Store', 'Thumbs.db', '.env', ...patterns, ''].join('\n')
+  });
+  assert.deepEqual(checked(['node_modules/', '!node_modules/**']), []);
+  assert.deepEqual(checked(['node_modules/**', '!node_modules/']), []);
+  assert.deepEqual(checked(['node_modules/**', '!node_modules/**'])[0].evidence, ['node_modules/']);
+});

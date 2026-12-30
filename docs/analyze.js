@@ -494,9 +494,16 @@ export function analyze(
     // Check root names only. Later patterns can undo an earlier match.
     const names = ['.DS_Store', 'Thumbs.db', 'node_modules/', '.env'];
     const ignored = new Set();
+    let nodeModulesContentsIgnored = false;
     for (const line of gitignore[1].split(/\r?\n/)) {
       if (!line || line.startsWith('#')) continue;
-      const pattern = line.trimEnd().replace(/^!?(?:\*\*\/|\/)?/, '').replace(/\/\*\*$/, '/');
+      const pattern = line.trimEnd().replace(/^!?(?:\*\*\/|\/)?/, '');
+      if (pattern.endsWith('/**')) {
+        // A descendant exception cannot re-include an excluded parent directory.
+        if (matchesPart(pattern.slice(0, -3), 'node_modules'))
+          nodeModulesContentsIgnored = !line.startsWith('!');
+        continue;
+      }
       for (const name of names) {
         if (pattern.endsWith('/') && !name.endsWith('/')) continue;
         if (!matchesPart(pattern.replace(/\/$/, ''), name.replace(/\/$/, ''))) continue;
@@ -504,6 +511,7 @@ export function analyze(
         else ignored.add(name);
       }
     }
+    if (nodeModulesContentsIgnored) ignored.add('node_modules/');
     const missing = names.filter(name => !ignored.has(name));
     if (missing.length) {
       add('files.gitignore', 'low', 'Review common .gitignore entries', missing,
