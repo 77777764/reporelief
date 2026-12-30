@@ -1,4 +1,4 @@
-import { configName, matchesPart, parseConfig } from './config.js';
+import { configName, ignoreFileName, matchesPart, parseConfig, parseIgnoreFile } from './config.js';
 import { undocumentedEnvKeys } from './env-keys.js';
 import { duplicateJsonKeys } from './json-keys.js';
 import { fenceProblems } from './markdown-fences.js';
@@ -247,7 +247,7 @@ export function analyze(
   changed = [],
   availablePaths = Object.keys(files),
   renames = new Map(),
-  config = parseConfig(files[configName]),
+  config = parseConfig(files[configName], parseIgnoreFile(files[ignoreFileName])),
   // The copyright check needs the year from the caller, so equal input gives an equal report.
   // Sizes maps paths to bytes, including files that are not read as text.
   { includeLocations = false, currentYear, scoped = false, sizes = new Map(), directories = new Set() } = {}
