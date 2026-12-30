@@ -96,6 +96,8 @@ const reportText = {
   'Remove leaked local filesystem path from documentation': 'Remover caminho absoluto local exposto na documentação',
   'Replace personal absolute local paths with repository-relative paths or explicit placeholders.': 'Substitua caminhos locais absolutos pessoais por caminhos relativos ao repositório ou marcadores genéricos.',
   'Link each page from the README or a related page, or remove it if it is outdated. Navigation files of documentation sites are not read.': 'Adicione um link para cada página no README ou em uma página relacionada, ou remova-a se estiver desatualizada. Arquivos de navegação de sites de documentação não são lidos.',
+  'Update a path in inline code that no longer exists': 'Atualizar um caminho em código inline que não existe mais',
+  'Point the documentation at the current file, or remove the reference. Paths are read from the repository root and only local existence is checked.': 'Aponte a documentação para o arquivo atual ou remova a referência. Os caminhos são lidos a partir da raiz do repositório e só a existência local é verificada.',
   'Complete an unfinished Markdown link': 'Completar um link Markdown inacabado',
   'Add the missing text or the real URL, or remove the link.': 'Adicione o texto que falta ou a URL real, ou remova o link.',
   'Close a Markdown code block': 'Fechar um bloco de código Markdown',
