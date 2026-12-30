@@ -11,7 +11,7 @@ import { localizeReport } from '../docs/i18n.js';
 
 const names = ['CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md'];
 const ids = ['community.contributing', 'community.security', 'community.code-of-conduct'];
-const findings = files => analyze(files).findings.filter(f => f.id.startsWith('community.'));
+const findings = files => analyze(files).findings.filter(f => ids.includes(f.id));
 const present = prefix => Object.fromEntries(names.map(name => [prefix + name, '# Policy']));
 
 test('missing community documents produce independent low-priority suggestions', () => {
@@ -50,7 +50,10 @@ test('CLI sees root and .github files and applies config thresholds', async t =>
   await writeFile(join(root, '.github/SECURITY.md'), '');
   await mkdir(join(root, 'CODE_OF_CONDUCT.md'));
   await writeFile(join(root, '.reporeliefrc.json'), JSON.stringify({
-    severity: { [ids[2]]: 'high', 'ci.missing': 'off', 'docs.readme': 'off', 'license.missing': 'off' }
+    severity: {
+      [ids[2]]: 'high', 'ci.missing': 'off', 'docs.readme': 'off', 'license.missing': 'off',
+      'community.pr-template': 'off', 'community.issue-template': 'off'
+    }
   }) + '\n');
   const args = [fileURLToPath(new URL('../bin/reporelief.js', import.meta.url)), root, '--json', '--fail-on', 'high'];
   const result = spawnSync(process.execPath, args, { encoding: 'utf8' });

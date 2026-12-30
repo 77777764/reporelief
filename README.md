@@ -115,6 +115,8 @@ When a `.env.example` exists, the audit lists environment variables that JavaScr
 
 The audit suggests missing `CONTRIBUTING.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md` when neither the root nor `.github/` contains the supplied text file. These are low-priority readiness hints; the file contents are not validated. Ignoring the canonical root filename suppresses its check; an ignored alternative under `.github/` does not count as present. Use `community.contributing`, `community.security` and `community.code-of-conduct` to configure severity individually.
 
+It also suggests a pull request template (`community.pr-template`) and issue templates (`community.issue-template`) when GitHub would offer contributors none. A pull request template counts as `PULL_REQUEST_TEMPLATE.md` in the root, `docs/` or `.github/`, or as a `PULL_REQUEST_TEMPLATE/` folder there with a `.md` file in it. Issue templates count as a `.md`, `.yml` or `.yaml` file in `.github/ISSUE_TEMPLATE/` other than its `config.yml`, or as a legacy `ISSUE_TEMPLATE.md` in the root, `docs/` or `.github/`. Letter case does not matter, and the templates' contents are not checked.
+
 With `--fail-on high|medium|low`, exit status 2 means at least one finding
 met or exceeded the threshold. A successful scan otherwise exits 0.
 Invalid arguments and scan errors exit 1.
