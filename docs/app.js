@@ -1,7 +1,7 @@
 import { configName, maxConfigBytes, parseConfig } from './config.js';
 import { analyze } from './analyze.js';
-import { t, localizeReport, exportMarkdown } from './i18n.js?v=20261227-export';
-import { createDemo, applyDemoFix, demoFixes } from './sample.js?v=20261115-demo';
+import { t, localizeReport, exportMarkdown } from './i18n.js?v=20261230-presets';
+import { createDemo, applyDemoFix, demoPresets } from './sample.js?v=20261230-presets';
 const $ = id => document.getElementById(id);
 let locale;
 try { locale = localStorage.getItem('reporelief-language'); } catch {}
@@ -10,7 +10,7 @@ let demoState = createDemo();
 let mode = 'sample';
 const auditOptions = () => ({ currentYear: new Date().getFullYear(), sizes: localSizes });
 let report = analyze(demoState.files);
-const initialCount = report.summary.findings;
+let initialCount = report.summary.findings;
 let sourcePath = 'README.md';
 let localFiles;
 let localPaths;
@@ -38,12 +38,14 @@ function translatePage() {
 function renderDemo() {
   $('demo-panel').hidden = mode !== 'sample';
   if (mode !== 'sample') return;
+  const { fixes } = demoPresets[demoState.preset];
+  for (const preset of Object.keys(demoPresets)) $(`preset-${preset}`).setAttribute('aria-pressed', String(preset === demoState.preset));
   const paths = Object.keys(demoState.files).sort();
   if (!paths.includes(sourcePath)) sourcePath = paths[0];
   $('sample-file').replaceChildren(...paths.map(path => new Option(path, path)));
   $('sample-file').value = sourcePath;
   $('sample-source').textContent = demoState.files[sourcePath].split('\n').map((line, index) => `${String(index + 1).padStart(2)}  ${line}`).join('\n');
-  $('demo-fixes').replaceChildren(...demoFixes.map(fix => {
+  $('demo-fixes').replaceChildren(...fixes.map(fix => {
     const card = element('div', undefined, 'demo-fix');
     card.append(element('h4', text(`fix.${fix.id}.title`)), element('p', text(`fix.${fix.id}.detail`)));
     const applied = demoState.applied.includes(fix.id);
@@ -53,7 +55,7 @@ function renderDemo() {
     card.append(button);
     return card;
   }));
-  $('demo-progress').textContent = text('progress', { done: demoState.applied.length, steps: demoFixes.length, before: initialCount, after: report.summary.findings });
+  $('demo-progress').textContent = text('progress', { done: demoState.applied.length, steps: fixes.length, before: initialCount, after: report.summary.findings });
   if (!report.findings.length) $('demo-progress').append(element('p', text('completed')));
 }
 function render() {
@@ -87,10 +89,10 @@ function render() {
   $('workbench').setAttribute('aria-busy', String(busy));
   renderDemo();
 }
-function runDemo(scroll = true) {
+function runDemo(scroll = true, preset = demoState.preset) {
   requestId++;
   busy = false;
-  demoState = createDemo();
+  demoState = createDemo(preset);
   mode = 'sample';
   localFiles = undefined;
   localPaths = undefined;
@@ -99,6 +101,7 @@ function runDemo(scroll = true) {
   $('priority').value = 'all';
   sourcePath = 'README.md';
   report = analyze(demoState.files);
+  initialCount = report.summary.findings;
   notice = undefined;
   render();
   if (scroll) {
@@ -109,6 +112,7 @@ function runDemo(scroll = true) {
 }
 $('demo').addEventListener('click', () => runDemo());
 $('reset-demo').addEventListener('click', () => runDemo(false));
+for (const preset of Object.keys(demoPresets)) $(`preset-${preset}`).addEventListener('click', () => runDemo(false, preset));
 $('open-folder-demo').addEventListener('click', () => $('folder').click());
 $('language').addEventListener('change', event => {
   locale = event.target.value;
@@ -125,7 +129,7 @@ $('demo-fixes').addEventListener('click', event => {
   const next = applyDemoFix(demoState, button.dataset.fix);
   if (next === demoState) return;
   demoState = next;
-  sourcePath = demoFixes.find(fix => fix.id === button.dataset.fix).file;
+  sourcePath = demoPresets[demoState.preset].fixes.find(fix => fix.id === button.dataset.fix).file;
   report = analyze(demoState.files);
   notice = { key: 'changeApplied', vars: { before, after: report.summary.findings } };
   render();

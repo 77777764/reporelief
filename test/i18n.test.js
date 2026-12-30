@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { analyze } from '../src/analyze.js';
-import { createDemo, demoFixes } from '../docs/sample.js';
+import { createDemo, demoPresets } from '../docs/sample.js';
 import { messages, t, localizeReport, exportMarkdown } from '../docs/i18n.js';
 
 test('interface keys, attributes and demo controls are translated in both directions', async () => {
@@ -12,7 +12,7 @@ test('interface keys, attributes and demo controls are translated in both direct
     assert.ok(messages.en[key], key);
     assert.ok(messages['pt-BR'][key], key);
   }
-  for (const fix of demoFixes) for (const part of ['title', 'detail']) {
+  for (const fix of Object.values(demoPresets).flatMap(preset => preset.fixes)) for (const part of ['title', 'detail']) {
     assert.notEqual(t('en', `fix.${fix.id}.${part}`), t('pt-BR', `fix.${fix.id}.${part}`));
   }
   assert.equal(t('pt-BR', 'status', { count: 2, total: 6 }), '2 de 6 achados exibidos. Análise heurística: revise as evidências antes de agir.');
