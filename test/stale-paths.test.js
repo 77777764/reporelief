@@ -68,3 +68,19 @@ test('respects severity and ignore settings, and the browser build matches', () 
   assert.notEqual(translated.title, finding.title);
   assert.notEqual(translated.action, finding.action);
 });
+
+test('checks a quoted path as one argument and keeps adjacent paths separate', () => {
+  const text = [
+    'Run `node "./scripts/build site.js" --out docs/out.md`.',
+    "Open `cat 'docs/Getting started (old).md' 'docs/guide.md'`.",
+    'Skip `node "scripts/my *.js"`.'
+  ].join('\n');
+  const inventory = files(text, { 'scripts/build site.js': '' });
+  for (const scan of [analyze, browserAnalyze]) {
+    const paths = scan(inventory).findings.filter(f => f.id.startsWith('docs.stale-path'));
+    assert.deepEqual(paths.flatMap(f => f.evidence), [
+      'README.md:1: docs/out.md',
+      'README.md:2: docs/Getting started (old).md'
+    ]);
+  }
+});
