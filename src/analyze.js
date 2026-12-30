@@ -205,6 +205,44 @@ function declaresNodeVersion(packagePath, versionFiles) {
   }
 }
 
+const dependencySections = ['dependencies', 'devDependencies', 'peerDependencies'];
+
+function duplicateDependencies(manifest, content) {
+  const sectionsByPkg = new Map();
+  for (const section of dependencySections) {
+    const map = manifest[section];
+    if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
+    for (const pkg of Object.keys(map)) {
+      if (!sectionsByPkg.has(pkg)) sectionsByPkg.set(pkg, []);
+      sectionsByPkg.get(pkg).push(section);
+    }
+  }
+  const duplicates = [];
+  for (const [pkg, sections] of sectionsByPkg) {
+    if (sections.length > 1) duplicates.push({ pkg, sections });
+  }
+  if (!duplicates.length) return [];
+
+  const sectionLine = new Map();
+  let activeSection = null;
+  const lines = content.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const text = lines[i];
+    const secMatch = /^\s*"(dependencies|devDependencies|peerDependencies)"\s*:\s*\{/.exec(text);
+    if (secMatch) { activeSection = secMatch[1]; continue; }
+    if (activeSection && /^\s*\}/.test(text)) { activeSection = null; continue; }
+    if (activeSection) {
+      const pkgMatch = /^\s*"([^"\\]*(?:\\.[^"\\]*)*)"\s*:/.exec(text);
+      if (pkgMatch) {
+        let pkg;
+        try { pkg = JSON.parse(`"${pkgMatch[1]}"`); } catch { pkg = pkgMatch[1]; }
+        if (!sectionLine.has(pkg)) sectionLine.set(pkg, i + 1);
+      }
+    }
+  }
+  return duplicates.map(({ pkg, sections }) => ({ pkg, sections, line: sectionLine.get(pkg) ?? 0 }));
+}
+
 export function analyze(
   files,
   changed = [],
@@ -480,8 +518,19 @@ export function analyze(
     if (typeof version !== 'string' || !version.trim()) versionFiles.delete(path);
   }
   // Inspect declared commands only. Presence is a readiness hint, not proof that a check passes.
-  for (const [path, { manifest }] of manifests) {
+  for (const [path, { content, manifest }] of manifests) {
     if (!manifest) continue;
+    const dupDeps = duplicateDependencies(manifest, content);
+    if (dupDeps.length) {
+      add(
+        `ci.npm-duplicate-deps:${path}`,
+        'medium',
+        'Remove duplicate dependency declarations',
+        dupDeps.map(({ pkg, sections }) => `${path}: ${pkg} (${sections.join(', ')})`),
+        'Keep each package in a single dependency section (dependencies, devDependencies, or peerDependencies).',
+        dupDeps.map(({ line }) => (line ? { path, line } : { path }))
+      );
+    }
     const scripts = manifest.scripts && typeof manifest.scripts === 'object' && !Array.isArray(manifest.scripts) ? manifest.scripts : {};
     const script = name => Object.hasOwn(scripts, name) && typeof scripts[name] === 'string' ? scripts[name].trim() : '';
     const test = script('test');
