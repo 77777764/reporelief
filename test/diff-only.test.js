@@ -98,3 +98,95 @@ test('--diff-only inventories Git changes without executing configured filters',
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('--only-changed BASE scans branch files under the selected directory, keeping link targets and renames', t => {
+  const root = mkdtempSync(join(tmpdir(), 'reporelief-branch-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  git(root, 'init', '-q');
+  const dir = join(root, 'docs');
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'old.md'), 'Keep this text for rename detection.\n');
+  writeFileSync(join(dir, 'reference.md'), '[unrelated](absent.md)\n');
+  writeFileSync(join(dir, 'removed.md'), 'Remove me.\n');
+  git(root, 'add', '.');
+  git(root, 'commit', '-qm', 'base');
+  git(root, 'branch', 'base');
+  git(root, 'mv', 'docs/old.md', 'docs/new name.md');
+  git(root, 'rm', '-q', 'docs/removed.md');
+  writeFileSync(join(root, 'outside.md'), '[outside](missing.md)\n');
+  writeFileSync(join(dir, 'guide.md'), '[ok](reference.md)\n[move](old.md)\n');
+  writeFileSync(join(dir, 'ignored.md'), '[ignored](absent.md)\n');
+  git(root, 'add', '.');
+  git(root, 'commit', '-qm', 'branch');
+  writeFileSync(join(dir, 'reference.md'), '[uncommitted](absent.md)\n');
+
+  const scan = (...args) => spawnSync(process.execPath, [cli, dir, '--json', ...args], { encoding: 'utf8' });
+  const branch = scan('--only-changed', 'base', '--ignore', 'ignored.md');
+  assert.equal(branch.status, 0, branch.stderr);
+  const report = JSON.parse(branch.stdout);
+  assert.equal(report.summary.files, 2);
+  assert.deepEqual(report.changePlan.changed.sort(), ['guide.md', 'new name.md', 'removed.md']);
+  const links = report.findings.filter(f => f.id.startsWith('docs.link:'));
+  assert.equal(links.length, 1);
+  assert.match(links[0].action, /Git rename suggestion: new name\.md/);
+  const none = scan('--only-changed=HEAD');
+  assert.equal(none.status, 0, none.stderr);
+  assert.equal(JSON.parse(none.stdout).summary.files, 0);
+  assert.equal(scan('--only-changed', 'no-such-base').status, 1);
+});
+
+test('--only-changed without a revision compares tracked contents to HEAD', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'reporelief-head-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  git(dir, 'init', '-q');
+  writeFileSync(join(dir, 'one.md'), 'original');
+  writeFileSync(join(dir, 'two.md'), 'original');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-qm', 'base');
+  writeFileSync(join(dir, 'one.md'), 'staged');
+  git(dir, 'add', 'one.md');
+  writeFileSync(join(dir, 'one.md'), 'original');
+  writeFileSync(join(dir, 'two.md'), 'unstaged');
+  writeFileSync(join(dir, 'three.md'), 'untracked');
+  const scan = spawnSync(process.execPath, [cli, dir, '--only-changed', '--json'], { encoding: 'utf8' });
+  assert.equal(scan.status, 0, scan.stderr);
+  assert.deepEqual(JSON.parse(scan.stdout).changePlan.changed, ['two.md']);
+});
+
+test('--only-changed warns and audits all files without a Git work tree or executable', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'reporelief-no-git-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'guide.md'), '[broken](missing.md)\n');
+  for (const env of [process.env, { ...process.env, PATH: dir }]) {
+    const scan = spawnSync(process.execPath, [cli, dir, '--json', '--only-changed', 'base'], { env, encoding: 'utf8' });
+    assert.equal(scan.status, 0, scan.stderr);
+    assert.match(scan.stderr, /--only-changed.*auditing all files/);
+    assert.equal(JSON.parse(scan.stdout).summary.files, 1);
+  }
+});
+
+test('--only-changed rejects conflicting modes and invalid revision options', () => {
+  for (const args of [['--diff-only'], ['--changed', 'HEAD'], ['--init'], ['--fix-safe'], ['--fix-links'],
+    ['--list-rules'], ['--init-checklist']]) {
+    const scan = spawnSync(process.execPath, [cli, '--only-changed', ...args], { encoding: 'utf8' });
+    assert.equal(scan.status, 1);
+    assert.match(scan.stderr, /cannot be used together/);
+  }
+  for (const flag of ['--only-changed=-bad', '--only-changed=']) {
+    const scan = spawnSync(process.execPath, [cli, flag], { encoding: 'utf8' });
+    assert.equal(scan.status, 1);
+    assert.match(scan.stderr, /requires a git revision/);
+  }
+});
+
+test('--only-changed includes staged additions when there is no first commit', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'reporelief-new-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  git(dir, 'init', '-q');
+  writeFileSync(join(dir, 'added.md'), '# New');
+  git(dir, 'add', 'added.md');
+  writeFileSync(join(dir, 'untouched.md'), '# Ignored');
+  const scan = spawnSync(process.execPath, [cli, dir, '--json', '--only-changed'], { encoding: 'utf8' });
+  assert.equal(scan.status, 0, scan.stderr);
+  assert.deepEqual(JSON.parse(scan.stdout).changePlan.changed, ['added.md']);
+});

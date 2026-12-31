@@ -2,7 +2,7 @@
 import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { configName, ignoreFileName, maxConfigBytes, parseConfig, parseIgnoreFile, ruleIds, rules } from '../src/config.js';
 import { analyze, toMarkdown } from '../src/analyze.js';
 import { toCsv } from '../src/csv.js';
@@ -21,15 +21,28 @@ function usageError(message) {
 }
 
 const priorities = ['high', 'medium', 'low'];
+// parseArgs only supports required string values. An empty internal value
+// distinguishes a bare --only-changed from an explicit base (including HEAD).
+const argv = process.argv.slice(2);
+for (let i = 0; i < argv.length && argv[i] !== '--'; i++) {
+  if (argv[i] === '--only-changed=' || (argv[i] === '--only-changed' && argv[i + 1] === '')) {
+    usageError('--only-changed requires a git revision when a base is supplied');
+  }
+  if (argv[i] === '--only-changed' && (!argv[i + 1] || argv[i + 1].startsWith('-'))) {
+    argv[i] = '--only-changed=';
+  }
+}
 let parsed;
 try {
   parsed = parseArgs({
+    args: argv,
     allowPositionals: true,
     options: {
       help: { type: 'boolean' },
       json: { type: 'boolean' },
       changed: { type: 'string' },
       'diff-only': { type: 'boolean' },
+      'only-changed': { type: 'string' },
       format: { type: 'string' },
       'fail-on': { type: 'string' },
       score: { type: 'boolean' },
@@ -57,11 +70,11 @@ try {
 }
 const { values, positionals } = parsed;
 if (values.help) {
-  console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif|html|csv] [--changed BASE | --diff-only]
+  console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif|html|csv] [--changed BASE | --diff-only | --only-changed [BASE]]
                    [--fail-on high|medium|low] [--score] [--min-score 0-100]
                    [--only RULE[,RULE...]] [--skip RULE[,RULE...]] [--ignore PATTERN]
                    [--json] [--config PATH] [--output FILE] [--copy] [--no-color]
-       reporelief [directory] --watch [--format table|markdown] [--changed BASE | --diff-only] [--score] [--config PATH]
+       reporelief [directory] --watch [--format table|markdown] [--changed BASE | --diff-only | --only-changed [BASE]] [--score] [--config PATH]
        reporelief [directory] --init-checklist [--config PATH] [--output FILE] [--copy]
        reporelief [directory] --init [--force] [--config PATH]
        reporelief [directory] --fix-links [--dry-run | --write] [--config PATH]
@@ -75,6 +88,7 @@ Default output is Markdown. --json aliases --format json.
 --format csv writes severity,rule_id,file,line,message with one row per finding location.
 --format html writes one self-contained report with search and severity filters.
 --fail-on exits 2 for findings at or above the threshold.
+--only-changed [BASE] scans working-tree files that differ from HEAD, or paths in BASE...HEAD when given a revision.
 --diff-only scans staged and unstaged tracked files using their working-tree contents.
 --score adds a 0-100 health score with a grade from A to F to the report.
 --min-score exits 2 when the health score is lower.
@@ -114,6 +128,13 @@ const ignorePatterns = (values.ignore ?? []).map(pattern => {
 const skipRules = parseRules('skip', values.skip);
 const checklist = values['init-checklist'];
 if (values['diff-only'] && values.changed !== undefined) usageError('--diff-only and --changed cannot be used together.');
+const onlyChanged = values['only-changed'];
+if (onlyChanged !== undefined) {
+  if (onlyChanged.startsWith('-')) usageError('--only-changed requires a git revision');
+  for (const key of ['changed', 'diff-only', 'init', 'init-checklist', 'fix-links', 'fix-safe', 'list-rules']) {
+    if (key in values) usageError('--only-changed and --' + key + ' cannot be used together.');
+  }
+}
 if (values.init) {
   for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'init-checklist', 'fix-links', 'fix-safe', 'dry-run', 'write', 'output', 'copy', 'only', 'skip', 'ignore', 'list-rules']) {
     if (key in values) usageError('--' + key + ' and --init cannot be used together.');
@@ -363,6 +384,7 @@ async function watchAudits() {
   const args = [fileURLToPath(import.meta.url), root, '--format', format];
   if (values.changed !== undefined) args.push('--changed', values.changed);
   if (values['diff-only']) args.push('--diff-only');
+  if (onlyChanged !== undefined) args.push(onlyChanged ? '--only-changed=' + onlyChanged : '--only-changed');
   if (values.score) args.push('--score');
   if (values.config !== undefined) args.push('--config', configPath);
   for (const rule of onlyRules) args.push('--only', rule);
@@ -421,15 +443,29 @@ function skipManagedFiles() {
   }
 }
 
-function readWorkingTreeChanges() {
+function scopedChanges() {
+  if (!values['diff-only'] && onlyChanged === undefined) return null;
+  if (!inWorkTree()) {
+    const flag = values['diff-only'] ? '--diff-only' : '--only-changed';
+    console.error(`RepoRelief: ${flag} used outside a Git repository; auditing all files.`);
+    return null;
+  }
+  if (onlyChanged) return readChanges(onlyChanged);
+  return { changed: [...readWorkingTreeChanges(onlyChanged !== undefined)], renames: new Map() };
+}
+
+function inWorkTree() {
   try {
     const inside = execFileSync('git', ['rev-parse', '--is-inside-work-tree'], {
       cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']
     }).trim();
-    if (inside !== 'true') return null;
+    return inside === 'true';
   } catch {
-    return null;
+    return false;
   }
+}
+
+function readWorkingTreeChanges(compareHead) {
   const gitOptions = { cwd: root, encoding: 'utf8', maxBuffer: 2000000, stdio: ['ignore', 'pipe', 'pipe'] };
   const overrides = ['-c', 'core.fsmonitor=false'];
   let keys = '';
@@ -448,7 +484,10 @@ function readWorkingTreeChanges() {
   }
   const paths = new Set();
   const flags = ['--relative', '--name-only', '-z', '--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty'];
-  for (const mode of [[], ['--cached']]) {
+  // In a new repository there is no HEAD yet. Keep staged additions in scope.
+  const hasHead = compareHead && spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD'],
+    { cwd: root, stdio: 'ignore' }).status === 0;
+  for (const mode of hasHead ? [['HEAD']] : [[], ['--cached']]) {
     const out = execFileSync('git', [...overrides, 'diff', ...flags, ...mode, '--', '.'], gitOptions);
     for (const entry of out.split('\0')) {
       if (entry) paths.add(entry);
@@ -462,7 +501,7 @@ function readChanges(base) {
   const renames = new Map();
   if (base) {
     const fields = execFileSync('git', [
-      'diff', '--relative', '--name-status', '--find-renames', '-z', base + '...HEAD', '--', '.'
+      'diff', '--relative', '--no-ext-diff', '--no-textconv', '--name-status', '--find-renames', '-z', base + '...HEAD', '--', '.'
     ], { cwd: root, encoding: 'utf8', maxBuffer: 2000000 }).split('\0');
     for (let i = 0; i < fields.length - 1;) {
       const status = fields[i++];
@@ -501,11 +540,8 @@ try {
     await watchAudits();
   } else {
     config = withRuleFilters(await loadConfig(values.config === undefined ? join(root, configName) : resolve(values.config), values.config !== undefined));
-    const scope = values['diff-only'] ? readWorkingTreeChanges() : null;
-    if (values['diff-only'] && scope === null) {
-      console.error('RepoRelief: --diff-only used outside a Git repository; auditing all files.');
-    }
-    await walk('', scope);
+    const scope = scopedChanges();
+    await walk('', scope && new Set(scope.changed));
     if (fixLinks) await repairLinks();
     else if (fixSafe) await applySafeFixes();
     else await report(scope);
@@ -518,7 +554,7 @@ function withScore(markdown, score) {
 }
 
 async function report(scope) {
-  const { changed, renames } = scope === null ? readChanges(values.changed) : { changed: [...scope], renames: new Map() };
+  const { changed, renames } = scope ?? readChanges(values.changed);
   skipManagedFiles();
   const report = analyze(files, changed, availablePaths, renames, config, {
     includeLocations: ['sarif', 'html', 'csv'].includes(format), currentYear: new Date().getFullYear(),
