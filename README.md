@@ -289,6 +289,8 @@ Run `lefthook install` if the project's hooks haven't been installed yet.
 
 ## GitHub Action
 
+For a report every Monday, copy the [weekly maintenance workflow](docs/weekly-audit.md).
+
 The reusable audit action generates a maintenance report from a checkout. It reads
 the same configuration as the CLI and scans without running project code. The
 report is available as the `report` step output. This workflow saves it as an artifact.
