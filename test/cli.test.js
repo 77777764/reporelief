@@ -300,3 +300,34 @@ test('rule filters apply to every report format, checklists, scores and threshol
     assert.equal(runFiltered('--json', '--min-score', '94').status, 0);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test('rule filters keep --summary-only counts and exit codes aligned with the findings', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-'));
+  try {
+    await mkdir(join(root, 'src'));
+    await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n[guide](missing.md)');
+    await writeFile(join(root, 'src/a.js'), '// TODO: simplify');
+    await writeFile(join(root, 'src/a.test.js'), '');
+    const runCli = (...args) => spawnSync(process.execPath, [fileURLToPath(cli), root, ...args], { encoding: 'utf8' });
+    const full = JSON.parse(runCli('--json').stdout);
+    const family = name => full.findings.filter(finding => finding.id.split(':', 1)[0] === name).length;
+    const counts = (...args) => {
+      const result = runCli('--summary-only', '--json', ...args);
+      assert.equal(result.status, 0, result.stderr);
+      return JSON.parse(result.stdout).counts;
+    };
+
+    assert.ok(family('debt') > 0 && family('docs.link') > 0 && family('ci.missing') > 0);
+    assert.equal(counts('--only', 'debt').total, family('debt'));
+    assert.equal(counts('--skip', 'debt').total, full.findings.length - family('debt'));
+    assert.equal(counts('--only', 'docs.link,debt').total, family('docs.link') + family('debt'));
+    assert.equal(counts('--skip', 'docs.link', '--skip', 'debt').total,
+      full.findings.length - family('docs.link') - family('debt'));
+
+    // ci.missing is the only high finding here, so the threshold follows the filter.
+    assert.equal(runCli('--json', '--fail-on', 'high').status, 2);
+    assert.equal(runCli('--json', '--only', 'debt', '--fail-on', 'high').status, 0);
+    assert.equal(runCli('--json', '--skip', 'ci.missing', '--fail-on', 'high').status, 0);
+    assert.equal(runCli('--json', '--only', 'docs.link', '--fail-on', 'low').status, 2);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
