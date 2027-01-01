@@ -2,7 +2,7 @@ import { configName, ignoreFileName, matchesPart, parseConfig, parseIgnoreFile }
 import { undocumentedEnvKeys } from './env-keys.js';
 import { duplicateJsonKeys } from './json-keys.js';
 import { fenceProblems } from './markdown-fences.js';
-import { emptyLinks, githubSlug, leakedLocalPaths, markdownWorkflowBadgeUrls, missingMarkdownLinks, orphanedDocs, placeholderSlug, staleInlineCodePaths } from './markdown-links.js';
+import { emptyLinks, githubSlug, leakedCodePaths, leakedLocalPaths, markdownWorkflowBadgeUrls, missingMarkdownLinks, orphanedDocs, placeholderSlug, staleInlineCodePaths } from './markdown-links.js';
 import { unversionedSetups } from './setup-versions.js';
 import { staleCopyrights, staleVersions } from './stale-text.js';
 import { outdatedActions } from './workflow-actions.js';
@@ -543,6 +543,17 @@ export function analyze(
       'Remove leaked local filesystem path from documentation',
       [`${leak.source}:${leak.line}: ${leak.snippet}`],
       'Replace personal absolute local paths with repository-relative paths or explicit placeholders.',
+      [{ path: leak.source, line: leak.line }]
+    );
+  }
+
+  for (const leak of leakedCodePaths(entries)) {
+    add(
+      `files.local-paths:${leak.source}:${leak.line}:${leak.snippet}`,
+      'medium',
+      'Remove a hardcoded personal path from code or configuration',
+      [`${leak.source}:${leak.line}: ${leak.snippet}`],
+      'Use a repository-relative path, an environment variable or an explicit placeholder so the file works on another machine.',
       [{ path: leak.source, line: leak.line }]
     );
   }

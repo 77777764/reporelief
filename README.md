@@ -242,7 +242,10 @@ node bin/reporelief.js /path/to/project --watch
 
 The `docs.local-paths` rule flags personal absolute paths in documentation outside
 Markdown fences and can be disabled through `severity` in `.reporeliefrc.json`.
-Review the matched snippets before sharing a report.
+`files.local-paths` reports the same kind of path in scripts, tests and configuration
+files. Both rules match `/Users/<name>/`, `/home/<name>/` and `C:\Users\<name>\`, ignore
+placeholders such as `/Users/username/` or `/home/user/`, and keep their own line in the
+evidence. Review the matched snippets before sharing a report.
 
 ## Local Git hooks
 
