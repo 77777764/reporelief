@@ -1,3 +1,5 @@
+import { markdownProse } from './markdown-links.js';
+
 const copyrightLine = /\bcopyright\b|©/i;
 const openRange = /\b(?:19|20)\d\d\s*[-–—]\s*(?:present|now|today|current)\b/i;
 const years = /\b((?:19|20)\d\d)(?:\s*[-–—]\s*((?:19|20)\d\d))?\b/g;
@@ -75,4 +77,22 @@ export function staleVersions(entries) {
     }
   }
   return stale;
+}
+
+const placeholderTarget = /(?:^|\/)readme\.(?:md|markdown|mdx)$|^docs\/.+\.(?:md|markdown|mdx)$/i;
+const placeholderPhrase = /\b(?:lorem\s+ipsum\b|TODO\s*:|TBD\b|coming\s+soon\b)/i;
+/**
+ * Find unfinished placeholder phrases (lorem ipsum, TODO:, TBD, coming soon)
+ * in README and docs Markdown files outside fenced code blocks and inline code.
+ */
+export function placeholderDocs(entries) {
+  const hits = [];
+  for (const [path, text] of entries) {
+    if (!placeholderTarget.test(path) || historyPage.test(path)) continue;
+    for (const [index, prose] of markdownProse(text).entries()) {
+      const match = placeholderPhrase.exec(prose);
+      if (match) hits.push({ path, line: index + 1, phrase: match[0] });
+    }
+  }
+  return hits;
 }

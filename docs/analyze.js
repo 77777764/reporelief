@@ -2,9 +2,9 @@ import { configName, ignoreFileName, matchesPart, parseConfig, parseIgnoreFile }
 import { undocumentedEnvKeys } from './env-keys.js';
 import { duplicateJsonKeys } from './json-keys.js';
 import { fenceProblems } from './markdown-fences.js';
-import { emptyLinks, githubSlug, leakedLocalPaths, markdownWorkflowBadgeUrls, missingMarkdownLinks, orphanedDocs, placeholderSlug, staleInlineCodePaths } from './markdown-links.js';
+import { emptyLinks, githubSlug, leakedCodePaths, leakedLocalPaths, markdownWorkflowBadgeUrls, missingMarkdownLinks, orphanedDocs, placeholderSlug, staleInlineCodePaths } from './markdown-links.js';
 import { unversionedSetups } from './setup-versions.js';
-import { staleCopyrights, staleVersions } from './stale-text.js';
+import { placeholderDocs, staleCopyrights, staleVersions } from './stale-text.js';
 import { outdatedActions } from './workflow-actions.js';
 
 const sourcePattern =
@@ -16,6 +16,10 @@ const stringsAndComments = /"(?:\\[\s\S]|[^"\\\r\n])*"|'(?:\\[\s\S]|[^'\\\r\n])*
 const regexLiteral = /(?:[=(:,!?]|\b(?:return|throw|case)\b)\s*\/(?![*/])(?:\\[^\r\n]|\[(?:\\[^\r\n]|[^\]\\\r\n])*\]|[^/\\[\r\n])+\/[a-z]*/;
 const jsTextTokens = new RegExp(stringsAndComments.source + '|' + regexLiteral.source, 'g');
 const generatedPath = /(?:^|\/)(?:dist|build|vendor|generated|__generated__|fixtures?|__fixtures__)\/|\.min\.[cm]?js$/i;
+// Directory names that usually hold scratch, temporary or archived output.
+const scratchName = /^(?:tmp|temp|logs?|backups?|old)$/i;
+// A placeholder file such as .gitkeep or __init__.py keeps an empty directory on purpose.
+const markerFile = /^(?:\.[^/]*|__init__\.py|py\.typed)$/;
 
 function emptyCatchLines(path, content) {
   if (!content.includes('catch') || !/\.(?:[cm]?[jt]s|[jt]sx)$/i.test(path) || generatedPath.test(path) || /@generated\b/.test(content.slice(0, 500))) return [];
@@ -264,6 +268,7 @@ const issueReference = /(?<![\w&])#\d+\b|\/issues\/\d+\b|\b(?!(?:UTF|UCS|ISO|SHA
 
 const nodeVersionFiles = ['.nvmrc', '.node-version', 'package.json'];
 const pythonVersionFiles = ['.python-version', 'pyproject.toml', 'setup.cfg', 'setup.py'];
+const packageLockfiles = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lockb', 'bun.lock']);
 
 // Look for a runtime version next to a manifest and in the directories above it,
 // so a workspace root covers its packages. A listed file that was not read counts as declared.
@@ -369,7 +374,7 @@ export function analyze(
   // may contain a literal backslash). A normalized collision is ambiguous.
   const artifactPaths = new Map();
   if (includeLocations) {
-    for (const original of new Set([...Object.keys(files), ...sizes.keys()])) {
+    for (const original of new Set([...Object.keys(files), ...sizes.keys(), ...availablePaths])) {
       const normalized = normalizePath(original);
       if (config.ignored(normalized)) continue;
       const safe = original.split('/').every(part => part && part !== '.' && part !== '..');
@@ -543,6 +548,28 @@ export function analyze(
       'Remove leaked local filesystem path from documentation',
       [`${leak.source}:${leak.line}: ${leak.snippet}`],
       'Replace personal absolute local paths with repository-relative paths or explicit placeholders.',
+      [{ path: leak.source, line: leak.line }]
+    );
+  }
+
+  for (const item of placeholderDocs(entries)) {
+    add(
+      `docs.placeholder:${item.path}:${item.line}`,
+      'low',
+      'Replace placeholder text left in documentation',
+      [`${item.path}:${item.line}: ${item.phrase}`],
+      'Finish the section or remove the placeholder text before publishing.',
+      [{ path: item.path, line: item.line }]
+    );
+  }
+
+  for (const leak of leakedCodePaths(entries)) {
+    add(
+      `files.local-paths:${leak.source}:${leak.line}:${leak.snippet}`,
+      'medium',
+      'Remove a hardcoded personal path from code or configuration',
+      [`${leak.source}:${leak.line}: ${leak.snippet}`],
+      'Use a repository-relative path, an environment variable or an explicit placeholder so the file works on another machine.',
       [{ path: leak.source, line: leak.line }]
     );
   }
@@ -919,6 +946,36 @@ export function analyze(
     );
   }
 
+  // Scratch folders such as tmp/ or logs/ are rarely meant to be tracked. A folder that holds
+  // only a marker file such as .gitkeep is intentional, so it is not listed. A path counts once,
+  // under its outermost matching directory, and the largest folder is reported first.
+  const scratch = new Map();
+  for (const path of inventory) {
+    if (directories.has(path) || knownDirs.has(path) || (scoped && !changedSet.has(path))) continue;
+    const parts = path.split('/');
+    for (let depth = 1; depth < parts.length; depth++) {
+      if (!scratchName.test(parts[depth - 1])) continue;
+      const directory = parts.slice(0, depth).join('/');
+      const names = scratch.get(directory);
+      if (names) names.push(parts.at(-1));
+      else scratch.set(directory, [parts.at(-1)]);
+      break;
+    }
+  }
+  const scratchDirs = [...scratch]
+    .filter(([, names]) => names.some(name => !markerFile.test(name)))
+    .map(([directory, names]) => [directory, names.length])
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  if (scratchDirs.length) {
+    add(
+      'files.scratch-dir',
+      'low',
+      'Review temporary or scratch directories',
+      scratchDirs.map(([directory, count]) => `${directory}/: ${count} file${count === 1 ? '' : 's'}`),
+      'Remove the folder if it is not needed, or add it to .gitignore. A folder that must stay can hold a marker file such as .gitkeep and a short note on its purpose in the README.'
+    );
+  }
+
   // Either file is enough to keep line endings consistent.
   if (!known.has('.gitattributes') && !known.has('.editorconfig')) {
     const mixed = entries
@@ -1006,6 +1063,30 @@ export function analyze(
       duplicates.map(({ key, line, first }) => `${path}:${line}: ${JSON.stringify(key)} (first at line ${first})`),
       'Keep one entry for each key. Most parsers silently use the last value and drop the others.',
       duplicates.map(({ line }) => ({ path, line }))
+    );
+  }
+
+  const lockfilesByDirectory = new Map();
+  for (const path of inventory) {
+    if (directories.has(path) || knownDirs.has(path)) continue;
+    const split = path.lastIndexOf('/') + 1;
+    const name = path.slice(split);
+    if (!packageLockfiles.has(name)) continue;
+    const dir = path.slice(0, split);
+    if (!lockfilesByDirectory.has(dir)) lockfilesByDirectory.set(dir, []);
+    lockfilesByDirectory.get(dir).push(path);
+  }
+  for (const [dir, lockfiles] of [...lockfilesByDirectory.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    if (lockfiles.length < 2) continue;
+    if (scoped && !lockfiles.some(path => changedSet.has(path))) continue;
+    lockfiles.sort();
+    add(
+      dir ? `files.lockfile-conflict:${dir.slice(0, -1)}` : 'files.lockfile-conflict',
+      'medium',
+      'Remove competing package-manager lockfiles',
+      lockfiles,
+      'Keep one package manager and remove the other lockfiles in this directory. Competing lockfiles cause install drift across contributors and CI.',
+      lockfiles.map(path => ({ path }))
     );
   }
 
