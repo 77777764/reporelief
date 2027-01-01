@@ -153,6 +153,10 @@ function headingAnchor(destination) {
   } catch { /* malformed percent-encoding */ }
 }
 
+// HTML <img src="..."> badges and screenshots: the same local existence check as Markdown
+// images, since Markdown syntax cannot express them. External URLs are skipped like links.
+const htmlImagePattern = /<img\b[^<>]*?\bsrc\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s"'<>`=]+))/dgi;
+
 // With anchors, also returns links whose #fragment is missing from the supplied text of their target.
 export function missingMarkdownLinks(entries, availablePaths, { positions = false, anchors = false, onLink } = {}) {
   const known = new Set(availablePaths.map(normalize));
@@ -228,6 +232,14 @@ export function missingMarkdownLinks(entries, availablePaths, { positions = fals
     };
 
     lines.forEach((line, index) => {
+      // An image tag can sit next to a link definition, so it is read before the definition line
+      // is skipped.
+      for (const match of line.matchAll(htmlImagePattern)) {
+        const [, quoted, single, bare] = match;
+        const group = quoted !== undefined ? 1 : single !== undefined ? 2 : 3;
+        const [start, end] = match.indices[group];
+        check({ destination: quoted ?? single ?? bare, at: { line: index + 1, start, end } }, index + 1);
+      }
       if (/^ {0,3}\[[^\]]+\]:/.test(line)) return;
 
       // Deliberately bounded Markdown subset: inline links/images (balanced one-level
