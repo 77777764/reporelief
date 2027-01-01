@@ -349,6 +349,18 @@ function duplicateDependencies(manifest, content) {
   return duplicates.map(({ pkg, sections }) => ({ pkg, sections, line: sectionLine.get(pkg) ?? 0 }));
 }
 
+// Two script names running the same command is usually a leftover from a rename or a copy.
+function duplicateScripts(scripts) {
+  const namesByCommand = new Map();
+  for (const [name, command] of Object.entries(scripts)) {
+    const value = typeof command === 'string' ? command.trim() : '';
+    if (!value) continue;
+    if (!namesByCommand.has(value)) namesByCommand.set(value, []);
+    namesByCommand.get(value).push(name);
+  }
+  return [...namesByCommand].filter(([, names]) => names.length > 1);
+}
+
 export function analyze(
   files,
   changed = [],
@@ -678,6 +690,17 @@ export function analyze(
         'Repair a broken npm script path',
         [path, `${names.map(name => `scripts.${name}`).join(', ')} -> ${resolved}`],
         'Restore the referenced file or update the script to point at an existing relative path.',
+        [{ path }]
+      );
+    }
+    const repeated = duplicateScripts(scripts);
+    if (repeated.length) {
+      add(
+        `ci.npm-duplicate-script:${path}`,
+        'low',
+        'Remove npm scripts that repeat the same command',
+        repeated.map(([command, names]) => `${path}: ${names.map(name => `scripts.${name}`).join(', ')} -> ${command}`),
+        'Keep one name for each command and point the other scripts at it with npm run, or delete the leftover entry.',
         [{ path }]
       );
     }
