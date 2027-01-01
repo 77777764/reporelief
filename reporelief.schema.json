@@ -76,6 +76,7 @@
         "files.trailing-whitespace": { "$ref": "#/$defs/level" },
         "files.final-newline": { "$ref": "#/$defs/level" },
         "files.json-duplicate-key": { "$ref": "#/$defs/level" },
+        "files.lockfile-conflict": { "$ref": "#/$defs/level" },
         "size": { "$ref": "#/$defs/level" },
         "debt": { "$ref": "#/$defs/level" },
         "empty-catch": { "$ref": "#/$defs/level" }

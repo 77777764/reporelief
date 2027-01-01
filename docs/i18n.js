@@ -154,6 +154,8 @@ const reportText = {
   'End each file with a newline character so tools and diffs handle it consistently.': 'Termine cada arquivo com um caractere de quebra de linha para que ferramentas e diffs o tratem de forma consistente.',
   'Remove duplicate keys from a JSON file': 'Remover chaves duplicadas de um arquivo JSON',
   'Keep one entry for each key. Most parsers silently use the last value and drop the others.': 'Mantenha uma entrada para cada chave. A maioria dos parsers usa o último valor e descarta os demais sem avisar.',
+  'Remove competing package-manager lockfiles': 'Remover arquivos de lock concorrentes de gerenciadores de pacotes',
+  'Keep one package manager and remove the other lockfiles in this directory. Competing lockfiles cause install drift across contributors and CI.': 'Mantenha um único gerenciador de pacotes e remova os outros arquivos de lock neste diretório. Arquivos de lock concorrentes causam divergência de instalação entre contribuidores e o CI.',
   'Remove duplicate dependency declarations': 'Remover declarações duplicadas de dependências',
   'Keep each package in a single dependency section (dependencies or devDependencies).': 'Mantenha cada pacote em apenas uma seção de dependências (dependencies ou devDependencies).',
   'Review a large module before changing it': 'Revisar um módulo grande antes de alterá-lo',

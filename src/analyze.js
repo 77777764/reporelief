@@ -264,6 +264,7 @@ const issueReference = /(?<![\w&])#\d+\b|\/issues\/\d+\b|\b(?!(?:UTF|UCS|ISO|SHA
 
 const nodeVersionFiles = ['.nvmrc', '.node-version', 'package.json'];
 const pythonVersionFiles = ['.python-version', 'pyproject.toml', 'setup.cfg', 'setup.py'];
+const packageLockfiles = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lockb', 'bun.lock']);
 
 // Look for a runtime version next to a manifest and in the directories above it,
 // so a workspace root covers its packages. A listed file that was not read counts as declared.
@@ -369,7 +370,7 @@ export function analyze(
   // may contain a literal backslash). A normalized collision is ambiguous.
   const artifactPaths = new Map();
   if (includeLocations) {
-    for (const original of new Set([...Object.keys(files), ...sizes.keys()])) {
+    for (const original of new Set([...Object.keys(files), ...sizes.keys(), ...availablePaths])) {
       const normalized = normalizePath(original);
       if (config.ignored(normalized)) continue;
       const safe = original.split('/').every(part => part && part !== '.' && part !== '..');
@@ -1006,6 +1007,29 @@ export function analyze(
       duplicates.map(({ key, line, first }) => `${path}:${line}: ${JSON.stringify(key)} (first at line ${first})`),
       'Keep one entry for each key. Most parsers silently use the last value and drop the others.',
       duplicates.map(({ line }) => ({ path, line }))
+    );
+  }
+
+  const lockfilesByDirectory = new Map();
+  for (const path of inventory) {
+    if (directories.has(path) || knownDirs.has(path)) continue;
+    const split = path.lastIndexOf('/') + 1;
+    const name = path.slice(split);
+    if (!packageLockfiles.has(name)) continue;
+    const dir = path.slice(0, split);
+    if (!lockfilesByDirectory.has(dir)) lockfilesByDirectory.set(dir, []);
+    lockfilesByDirectory.get(dir).push(path);
+  }
+  for (const [dir, lockfiles] of [...lockfilesByDirectory.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    if (lockfiles.length < 2) continue;
+    lockfiles.sort();
+    add(
+      dir ? `files.lockfile-conflict:${dir.slice(0, -1)}` : 'files.lockfile-conflict',
+      'medium',
+      'Remove competing package-manager lockfiles',
+      lockfiles,
+      'Keep one package manager and remove the other lockfiles in this directory. Competing lockfiles cause install drift across contributors and CI.',
+      lockfiles.map(path => ({ path }))
     );
   }
 

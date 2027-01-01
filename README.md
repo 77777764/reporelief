@@ -79,6 +79,8 @@ Files above 5 MB are a low-priority finding (`files.large`). Set `maxFileSizeMB`
 
 `files.json-duplicate-key` reports keys that are repeated in the same object of a `.json` file, with the line of each repeat and of the first one. `JSON.parse()` keeps only the last value without a warning. Comments and trailing commas, as in `tsconfig.json`, are accepted. Repeated `"//"` keys at the root of a `package.json` file and files with unclosed strings, comments, objects or lists are skipped.
 
+`files.lockfile-conflict` reports directories that contain two or more competing package-manager lockfiles (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lockb` or `bun.lock`). Competing lockfiles in the same directory can cause install drift across contributors and CI. Lockfiles in separate directories are allowed.
+
 ## Quick start
 
 Requires Node.js 22 or later. Only changed-file reviews need Git.

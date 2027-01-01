@@ -48,6 +48,7 @@ export const rules = [
   { id: 'files.trailing-whitespace', severity: 'low', description: 'Trailing whitespace in text files' },
   { id: 'files.final-newline', severity: 'low', description: 'Text file missing its final newline' },
   { id: 'files.json-duplicate-key', severity: 'medium', description: 'Duplicate keys in a JSON file' },
+  { id: 'files.lockfile-conflict', severity: 'medium', description: 'Multiple package-manager lockfiles in the same directory' },
   { id: 'size', severity: 'medium', description: 'Source file over 400 lines' },
   { id: 'debt', severity: 'low', description: 'TODO, FIXME or HACK markers in source files without an issue reference' },
   { id: 'empty-catch', severity: 'low', description: 'Empty catch block without a comment in JavaScript or TypeScript' }
