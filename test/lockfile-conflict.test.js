@@ -94,6 +94,14 @@ test('lockfiles in separate directories are allowed while conflicts inside a sub
   assert.deepEqual(findings[1].evidence, ['packages/web/package-lock.json', 'packages/web/yarn.lock']);
 });
 
+test('changed-only scans report a conflict only when a participating lockfile changed', () => {
+  const inventory = ['src/app.js', 'package-lock.json', 'yarn.lock'];
+  const conflicts = changed => analyze({}, changed, inventory, undefined, undefined, { scoped: true })
+    .findings.filter(f => f.id === id);
+  assert.deepEqual(conflicts(['src/app.js']), []);
+  assert.deepEqual(conflicts(['yarn.lock'])[0].evidence, ['package-lock.json', 'yarn.lock']);
+});
+
 test('directories named like lockfiles are not flagged', () => {
   assert.deepEqual(lockFindings(
     { 'package-lock.json': '{}\n', 'yarn.lock/notes.txt': 'hello\n' },

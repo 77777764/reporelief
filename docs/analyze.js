@@ -1022,6 +1022,7 @@ export function analyze(
   }
   for (const [dir, lockfiles] of [...lockfilesByDirectory.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     if (lockfiles.length < 2) continue;
+    if (scoped && !lockfiles.some(path => changedSet.has(path))) continue;
     lockfiles.sort();
     add(
       dir ? `files.lockfile-conflict:${dir.slice(0, -1)}` : 'files.lockfile-conflict',
