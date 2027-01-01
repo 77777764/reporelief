@@ -266,8 +266,9 @@ function declaredLicense(manifest) {
 // Encodings and algorithms such as UTF-8 or SHA-256 look like keys but are not tickets.
 const issueReference = /(?<![\w&])#\d+\b|\/issues\/\d+\b|\b(?!(?:UTF|UCS|ISO|SHA|AES|RSA|MD|ES|ECMA|HTTP|TLS|SSL|IPV)-)[A-Z][A-Z0-9]+-\d+\b/;
 
-const nodeVersionFiles = ['.nvmrc', '.node-version', 'package.json'];
-const pythonVersionFiles = ['.python-version', 'pyproject.toml', 'setup.cfg', 'setup.py'];
+const nodeVersionFiles = ['.nvmrc', '.node-version', '.tool-versions', 'package.json'];
+const pythonVersionFiles = ['.python-version', '.tool-versions', 'pyproject.toml', 'setup.cfg', 'setup.py'];
+const toolVersionsFile = /(?:^|\/)\.tool-versions$/;
 const packageLockfiles = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lockb', 'bun.lock']);
 
 // Look for a runtime version next to a manifest and in the directories above it,
@@ -279,6 +280,15 @@ function declaresVersion(manifestPath, versionFiles, names) {
     if (!parts.length) return false;
     parts.pop();
   }
+}
+
+// An asdf or mise .tool-versions file pins one runtime per line, as in "nodejs 22.0.0".
+// Only a line that names the runtime and a version declares that runtime.
+function declaresTool(content, tools) {
+  return content.split(/\r\n|\n|\r/).some(line => {
+    const [tool, ...versions] = line.replace(/#.*/, '').trim().split(/\s+/);
+    return tools.includes(tool) && versions.some(Boolean);
+  });
 }
 
 // Read the two facts needed from a pyproject.toml: does it describe a project, and for which Python?
@@ -655,10 +665,14 @@ export function analyze(
     .filter(([path]) => /(?:^|\/)package\.json$/.test(path))
     .map(([path, content]) => [path, { content, manifest: parseManifest(content) }]));
   const versionFiles = new Set(inventory.filter(path =>
-    /(?:^|\/)(?:package\.json|\.nvmrc|\.node-version)$/.test(path) && !directories.has(path) && !knownDirs.has(path)));
+    /(?:^|\/)(?:package\.json|\.nvmrc|\.node-version|\.tool-versions)$/.test(path) && !directories.has(path) && !knownDirs.has(path)));
   // Check each supplied declaration once, even when many workspace packages share it.
   for (const [path, content] of entries) {
     if (!versionFiles.has(path)) continue;
+    if (toolVersionsFile.test(path) && !declaresTool(content, ['nodejs', 'node'])) {
+      versionFiles.delete(path);
+      continue;
+    }
     const version = manifests.has(path) ? manifests.get(path).manifest?.engines?.node : content;
     if (typeof version !== 'string' || !version.trim()) versionFiles.delete(path);
   }
@@ -778,7 +792,9 @@ export function analyze(
     if (pyproject?.project || (name === 'requirements.txt' && !/(?:^|\/)docs?\/$/i.test(directory) && !pythonManifests.has(directory)))
       pythonManifests.set(directory, path);
     if (pythonVersions.has(path) && !(pyproject ? pyproject.version
-      : name === '.python-version' ? content.trim() : declaresSetupVersion(name, content))) pythonVersions.delete(path);
+      : name === '.python-version' ? content.trim()
+      : name === '.tool-versions' ? declaresTool(content, ['python'])
+      : declaresSetupVersion(name, content))) pythonVersions.delete(path);
   }
   for (const path of pythonManifests.values()) {
     if (declaresVersion(path, pythonVersions, pythonVersionFiles)) continue;
