@@ -300,3 +300,21 @@ test('rule filters apply to every report format, checklists, scores and threshol
     assert.equal(runFiltered('--json', '--min-score', '94').status, 0);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+test('--fail-on exits 2 at or above every severity threshold and 0 below it', () => {
+  const example = fileURLToPath(new URL('../examples/neglected-repo', import.meta.url));
+  const audit = (...flags) => spawnSync(process.execPath, [fileURLToPath(cli), example, ...flags], { encoding: 'utf8' });
+  // The fixture reports one high, two medium and five low findings.
+  const lowOnly = ['--only', 'community.contributing,community.security,community.code-of-conduct,community.pr-template,community.issue-template'];
+  assert.equal(audit(...lowOnly, '--fail-on', 'low').status, 2);
+  assert.equal(audit(...lowOnly, '--fail-on', 'medium').status, 0);
+  assert.equal(audit(...lowOnly, '--fail-on', 'high').status, 0);
+  const mediumOnly = ['--only', 'docs.link,license.missing'];
+  assert.equal(audit(...mediumOnly, '--fail-on', 'high').status, 0);
+  assert.equal(audit(...mediumOnly, '--fail-on', 'medium').status, 2);
+  assert.equal(audit(...mediumOnly, '--fail-on', 'low').status, 2);
+  // The whole fixture has a high finding, so every threshold fails.
+  for (const threshold of ['high', 'medium', 'low']) assert.equal(audit('--fail-on', threshold).status, 2);
+  assert.equal(audit('--summary-only', '--fail-on', 'low').status, 2);
+  assert.equal(audit('--fail-on', 'urgent').status, 1);
+  assert.match(audit('--help').stdout, /--fail-on high\|medium\|low/);
+});
