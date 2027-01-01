@@ -63,7 +63,8 @@ try {
       only: { type: 'string', multiple: true },
       skip: { type: 'string', multiple: true },
       ignore: { type: 'string', multiple: true },
-      'list-rules': { type: 'boolean' }
+      'list-rules': { type: 'boolean' },
+      'list-checks': { type: 'boolean' }
     }
   });
 } catch (error) {
@@ -80,7 +81,7 @@ if (values.help) {
        reporelief [directory] --init [--force] [--config PATH]
        reporelief [directory] --fix-links [--dry-run | --write] [--config PATH]
        reporelief [directory] --fix-safe [--dry-run | --write] [--config PATH]
-       reporelief --list-rules [--format table|json]
+       reporelief --list-rules|--list-checks [--format table|json]
 --output FILE saves the report to a new UTF-8 file and creates parent directories.
 --copy also puts the report on the clipboard with pbcopy, clip, wl-copy, xclip or xsel.
 --no-color removes ANSI escape codes from table, Markdown and checklist output. This is automatic when NO_COLOR is set or stdout is not a terminal.
@@ -104,6 +105,7 @@ Default output is Markdown. --json aliases --format json.
 --fix-safe previews appending the patterns files.gitignore lists and the newlines files.final-newline reports.
 Add --write to apply them. It never deletes, creates or rewrites content.
 --list-rules prints every rule ID, its default severity and a one-line description, then exits without scanning.
+--list-checks is an alias for --list-rules.
 Test matching is a filename heuristic. Coverage is never measured.`);
   process.exit(0);
 }
@@ -128,17 +130,19 @@ const ignorePatterns = (values.ignore ?? []).map(pattern => {
   return glob;
 });
 const skipRules = parseRules('skip', values.skip);
+// --list-checks is an alias of --list-rules; keep the spelling the user typed for messages.
+const listFlag = values['list-rules'] ? '--list-rules' : values['list-checks'] ? '--list-checks' : null;
 const checklist = values['init-checklist'];
 if (values['diff-only'] && values.changed !== undefined) usageError('--diff-only and --changed cannot be used together.');
 const onlyChanged = values['only-changed'];
 if (onlyChanged !== undefined) {
   if (onlyChanged.startsWith('-')) usageError('--only-changed requires a git revision');
-  for (const key of ['changed', 'diff-only', 'init', 'init-checklist', 'fix-links', 'fix-safe', 'list-rules']) {
+  for (const key of ['changed', 'diff-only', 'init', 'init-checklist', 'fix-links', 'fix-safe', 'list-rules', 'list-checks']) {
     if (key in values) usageError('--only-changed and --' + key + ' cannot be used together.');
   }
 }
 if (values.init) {
-  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'summary-only', 'init-checklist', 'fix-links', 'fix-safe', 'dry-run', 'write', 'output', 'copy', 'only', 'skip', 'ignore', 'list-rules']) {
+  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'summary-only', 'init-checklist', 'fix-links', 'fix-safe', 'dry-run', 'write', 'output', 'copy', 'only', 'skip', 'ignore', 'list-rules', 'list-checks']) {
     if (key in values) usageError('--' + key + ' and --init cannot be used together.');
   }
 } else if (values.force) usageError('--force requires --init.');
@@ -147,7 +151,7 @@ const fixSafe = values['fix-safe'];
 if (fixLinks && fixSafe) usageError('--fix-links and --fix-safe cannot be used together.');
 if (fixLinks || fixSafe) {
   const mode = fixLinks ? '--fix-links' : '--fix-safe';
-  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'summary-only', 'init-checklist', 'output', 'copy', 'only', 'skip', 'list-rules']) {
+  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'summary-only', 'init-checklist', 'output', 'copy', 'only', 'skip', 'list-rules', 'list-checks']) {
     if (key in values) usageError('--' + key + ' and ' + mode + ' cannot be used together.');
   }
   if (values.write && values['dry-run']) usageError('--dry-run and --write cannot be used together.');
@@ -155,15 +159,15 @@ if (fixLinks || fixSafe) {
   usageError('--dry-run and --write require --fix-links or --fix-safe.');
 }
 if (values.watch) {
-  for (const key of ['init', 'init-checklist', 'fix-links', 'fix-safe', 'output', 'copy', 'fail-on', 'min-score', 'summary-only', 'json', 'list-rules']) {
+  for (const key of ['init', 'init-checklist', 'fix-links', 'fix-safe', 'output', 'copy', 'fail-on', 'min-score', 'summary-only', 'json', 'list-rules', 'list-checks']) {
     if (key in values) usageError('--' + key + ' and --watch cannot be used together.');
   }
   if (!['table', 'markdown', undefined].includes(values.format)) usageError('--watch prints a table or Markdown.');
 }
 const threshold = values['fail-on'];
-const format = values.format ?? (values.json ? 'json' : values.watch || values['list-rules'] ? 'table' : 'markdown');
+const format = values.format ?? (values.json ? 'json' : values.watch || listFlag ? 'table' : 'markdown');
 if (checklist) {
-  for (const key of ['json', 'changed', 'format', 'fail-on', 'score', 'min-score', 'summary-only', 'list-rules']) {
+  for (const key of ['json', 'changed', 'format', 'fail-on', 'score', 'min-score', 'summary-only', 'list-rules', 'list-checks']) {
     if (key in values) usageError(`--${key} and --init-checklist cannot be used together.`);
   }
 }
@@ -178,12 +182,12 @@ if (summaryOnly && values.format !== undefined && format !== 'json') {
 }
 if (values.score && format === 'sarif') usageError('--score cannot be added to a SARIF report. Use --min-score to check it.');
 if (values.score && format === 'csv') usageError('--score cannot be added to a CSV report. Use --min-score to check it.');
-if (values['list-rules']) {
+if (listFlag) {
   for (const key of ['changed', 'diff-only', 'fail-on', 'score', 'min-score', 'summary-only', 'force', 'config', 'output', 'copy', 'only', 'skip', 'ignore']) {
-    if (key in values) usageError('--' + key + ' and --list-rules cannot be used together.');
+    if (key in values) usageError('--' + key + ' and ' + listFlag + ' cannot be used together.');
   }
-  if (!['table', 'json'].includes(format)) usageError('--list-rules prints a table or JSON.');
-  if (positionals.length) usageError('--list-rules does not take a directory.');
+  if (!['table', 'json'].includes(format)) usageError(listFlag + ' prints a table or JSON.');
+  if (positionals.length) usageError(listFlag + ' does not take a directory.');
   if (format === 'json') console.log(JSON.stringify(rules, null, 2));
   else {
     const width = Math.max(...rules.map(rule => rule.id.length));
