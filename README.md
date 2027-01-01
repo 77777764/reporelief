@@ -233,7 +233,7 @@ Use `--watch` while you edit. It audits the directory again after a file
 changes, clears the terminal and prints a table, or Markdown with
 `--format markdown`. Changes that come in quick succession cause one audit.
 Built-in ignores such as `.git/` and `node_modules/`, and paths under `ignore` in
-`.reporeliefrc.json`, `.reporeliefignore` or `--ignore`, are not watched. With `--diff-only`, staging a file does not
+`.reporeliefrc.json`, `.reporeliefignore` or `--ignore`/`--exclude`, are not watched. With `--diff-only`, staging a file does not
 start an audit; the next file change does. Stop with Ctrl+C.
 
 ```bash
@@ -362,7 +362,7 @@ Run `node bin/reporelief.js /path/to/project --init` to write a starter `.repore
 ```
 
 - **Ignore:** Match paths from the scan root with `/` separators. `*` and `?` stay within one segment; a whole `**` segment spans zero or more directories. Ignoring a directory excludes its descendants. Ignored files, links to ignored targets and ignored changes are omitted. Built-in scan limits and exclusions still apply.
-- **Ignore without editing the config:** `--ignore PATTERN` adds a glob for one run; repeat it for more. A `.reporeliefignore` file in the scanned directory adds one glob per line: blank lines and lines starting with `#` are skipped, `\#` keeps a leading `#`, and a trailing `/`, as in `dist/`, is accepted. Both follow the `ignore` rules above, add to the patterns in `.reporeliefrc.json`, and are read by `--watch` before each audit. The browser workbench reads a selected folder's `.reporeliefignore` too. A pattern that is not repo-relative exits 1.
+- **Ignore without editing the config:** `--ignore PATTERN` adds a glob for one run; repeat it for more. `--exclude PATTERN` is an alias. A `.reporeliefignore` file in the scanned directory adds one glob per line: blank lines and lines starting with `#` are skipped, `\#` keeps a leading `#`, and a trailing `/`, as in `dist/`, is accepted. Both follow the `ignore` rules above, add to the patterns in `.reporeliefrc.json`, and are read by `--watch` before each audit. The browser workbench reads a selected folder's `.reporeliefignore` too. A pattern that is not repo-relative exits 1.
 - **Test mappings:** Keep the default filename heuristics and add explicit pairs for source and test files. Both templates use `{path}` once and may use `{package}` once. In the example, `packages/shop/src/auth/user.ts` maps to `packages/shop/checks/auth/user.case.ts`, not another package’s test. A name match is not measured coverage.
 - **File size:** `maxFileSizeMB` is the limit for `files.large`, 5 by default. One MB is 1,000,000 bytes.
 - **Severity:** Run `node bin/reporelief.js --list-rules` (add `--format json` for JSON) to print every rule ID with its default severity and a one-line description. Set a rule family to `high`, `medium`, `low` or `off`. For example, `docs.link` covers all missing Markdown targets and `docs.anchor` covers links to missing headings. The [bundled schema](reporelief.schema.json) lists the supported rule names and offers editor completion. RepoRelief never fetches it during a scan.

@@ -63,6 +63,7 @@ try {
       only: { type: 'string', multiple: true },
       skip: { type: 'string', multiple: true },
       ignore: { type: 'string', multiple: true },
+      exclude: { type: 'string', multiple: true },
       'list-rules': { type: 'boolean' }
     }
   });
@@ -73,7 +74,7 @@ const { values, positionals } = parsed;
 if (values.help) {
   console.log(`Usage: reporelief [directory] [--format table|json|markdown|sarif|html|csv] [--changed BASE | --diff-only | --only-changed [BASE]]
                    [--fail-on high|medium|low] [--score] [--min-score 0-100] [--summary-only]
-                   [--only RULE[,RULE...]] [--skip RULE[,RULE...]] [--ignore PATTERN]
+                   [--only RULE[,RULE...]] [--skip RULE[,RULE...]] [--ignore PATTERN] [--exclude PATTERN]
                    [--json] [--config PATH] [--output FILE] [--copy] [--no-color]
        reporelief [directory] --watch [--format table|markdown] [--changed BASE | --diff-only | --only-changed [BASE]] [--score] [--config PATH]
        reporelief [directory] --init-checklist [--config PATH] [--output FILE] [--copy]
@@ -96,6 +97,7 @@ Default output is Markdown. --json aliases --format json.
 --summary-only prints one triage line with the 0-100 health score and finding counts by priority (or compact JSON with --json).
 --only runs only the listed rule families; --skip leaves them out. Repeat the flag or separate names with commas. Unknown rule names exit 1.
 --ignore leaves out paths that match a repo-relative glob, like ignore in the config. Repeat it to add patterns.
+--exclude is an alias for --ignore.
 .reporeliefignore in the scanned directory adds one pattern per line; # starts a comment.
 --init-checklist prints Markdown tasks grouped by priority.
 --init writes a starter config and refuses to replace one unless --force is given.
@@ -122,11 +124,14 @@ function parseRules(flag, groups) {
 }
 const onlyRules = parseRules('only', values.only);
 // Checked here so a bad pattern is a usage error, before anything is read.
-const ignorePatterns = (values.ignore ?? []).map(pattern => {
-  const glob = pattern.trim().replace(/\/$/, '');
-  try { parseConfig(undefined, [glob]); } catch { usageError(`--ignore requires a repo-relative glob: ${pattern}`); }
-  return glob;
-});
+// --exclude is an alias for --ignore, so both add to the same list.
+const ignorePatterns = [['ignore', values.ignore], ['exclude', values.exclude]].flatMap(([flag, patterns]) =>
+  (patterns ?? []).map(pattern => {
+    const glob = pattern.trim().replace(/\/$/, '');
+    try { parseConfig(undefined, [glob]); } catch { usageError(`--${flag} requires a repo-relative glob: ${pattern}`); }
+    return glob;
+  })
+);
 const skipRules = parseRules('skip', values.skip);
 const checklist = values['init-checklist'];
 if (values['diff-only'] && values.changed !== undefined) usageError('--diff-only and --changed cannot be used together.');
@@ -138,7 +143,7 @@ if (onlyChanged !== undefined) {
   }
 }
 if (values.init) {
-  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'summary-only', 'init-checklist', 'fix-links', 'fix-safe', 'dry-run', 'write', 'output', 'copy', 'only', 'skip', 'ignore', 'list-rules']) {
+  for (const key of ['json', 'changed', 'diff-only', 'format', 'fail-on', 'score', 'min-score', 'summary-only', 'init-checklist', 'fix-links', 'fix-safe', 'dry-run', 'write', 'output', 'copy', 'only', 'skip', 'ignore', 'exclude', 'list-rules']) {
     if (key in values) usageError('--' + key + ' and --init cannot be used together.');
   }
 } else if (values.force) usageError('--force requires --init.');
@@ -179,7 +184,7 @@ if (summaryOnly && values.format !== undefined && format !== 'json') {
 if (values.score && format === 'sarif') usageError('--score cannot be added to a SARIF report. Use --min-score to check it.');
 if (values.score && format === 'csv') usageError('--score cannot be added to a CSV report. Use --min-score to check it.');
 if (values['list-rules']) {
-  for (const key of ['changed', 'diff-only', 'fail-on', 'score', 'min-score', 'summary-only', 'force', 'config', 'output', 'copy', 'only', 'skip', 'ignore']) {
+  for (const key of ['changed', 'diff-only', 'fail-on', 'score', 'min-score', 'summary-only', 'force', 'config', 'output', 'copy', 'only', 'skip', 'ignore', 'exclude']) {
     if (key in values) usageError('--' + key + ' and --list-rules cannot be used together.');
   }
   if (!['table', 'json'].includes(format)) usageError('--list-rules prints a table or JSON.');
