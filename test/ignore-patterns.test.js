@@ -71,6 +71,21 @@ test('CLI --ignore and .reporeliefignore leave paths out, together and repeatabl
   assert.deepEqual(ids(scan(root, '--ignore', 'gen')), ['debt:src/a.js']);
 });
 
+test('CLI --exclude is a repeatable alias for --ignore', async t => {
+  const root = await repo(t);
+  assert.deepEqual(ids(scan(root, '--exclude', 'gen/')), ['debt:src/a.js', 'debt:third_party/c.js']);
+  assert.deepEqual(ids(scan(root, '--exclude', 'gen', '--exclude', 'third_*')), ['debt:src/a.js']);
+  assert.deepEqual(ids(scan(root, '--ignore', 'gen', '--exclude', 'third_*')), ['debt:src/a.js']);
+  const bad = scan(root, '--exclude', '../x');
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /--exclude requires a repo-relative glob/);
+  for (const args of [['--init'], ['--list-rules']]) {
+    const result = spawnSync(process.execPath, [cli, ...(args[0] === '--list-rules' ? [] : [root]), ...args, '--exclude', 'gen'], { encoding: 'utf8' });
+    assert.equal(result.status, 1, args[0]);
+    assert.match(result.stderr, /--exclude and --(?:init|list-rules) cannot be used together/);
+  }
+});
+
 test('CLI refuses invalid patterns and --ignore where it has no effect', async t => {
   const root = await repo(t);
   for (const pattern of ['../x', '/abs', '']) {

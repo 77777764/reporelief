@@ -102,6 +102,8 @@ const reportText = {
   'Review docs that no other page links to': 'Revisar documentos sem links em outras páginas',
   'Remove leaked local filesystem path from documentation': 'Remover caminho absoluto local exposto na documentação',
   'Replace personal absolute local paths with repository-relative paths or explicit placeholders.': 'Substitua caminhos locais absolutos pessoais por caminhos relativos ao repositório ou marcadores genéricos.',
+  'Remove a hardcoded personal path from code or configuration': 'Remover um caminho pessoal fixo do código ou da configuração',
+  'Use a repository-relative path, an environment variable or an explicit placeholder so the file works on another machine.': 'Use um caminho relativo ao repositório, uma variável de ambiente ou um marcador genérico para que o arquivo funcione em outra máquina.',
   'Link each page from the README or a related page, or remove it if it is outdated. Navigation files of documentation sites are not read.': 'Adicione um link para cada página no README ou em uma página relacionada, ou remova-a se estiver desatualizada. Arquivos de navegação de sites de documentação não são lidos.',
   'Update a path in inline code that no longer exists': 'Atualizar um caminho em código inline que não existe mais',
   'Point the documentation at the current file, or remove the reference. Paths are read from the repository root and only local existence is checked.': 'Aponte a documentação para o arquivo atual ou remova a referência. Os caminhos são lidos a partir da raiz do repositório e só a existência local é verificada.',
@@ -142,6 +144,8 @@ const reportText = {
   'Add the listed patterns to the root .gitignore if they apply to this project.': 'Adicione os padrões listados ao .gitignore da raiz se forem aplicáveis ao projeto.',
   'Review empty files': 'Revisar arquivos vazios',
   'Add the intended content or remove each file. Marker files such as .gitkeep and __init__.py are not listed.': 'Adicione o conteúdo previsto ou remova cada arquivo. Arquivos marcadores como .gitkeep e __init__.py não são listados.',
+  'Review temporary or scratch directories': 'Revisar diretórios temporários ou de rascunho',
+  'Remove the folder if it is not needed, or add it to .gitignore. A folder that must stay can hold a marker file such as .gitkeep and a short note on its purpose in the README.': 'Remova a pasta se ela não for necessária ou adicione-a ao .gitignore. Uma pasta que precisa ficar pode conter um arquivo marcador como .gitkeep e uma nota curta sobre sua finalidade no README.',
   'Review unusually large files': 'Revisar arquivos de tamanho incomum',
   'Check that each file belongs in the repository. Add generated files to .gitignore, or track large assets with Git LFS.': 'Verifique se cada arquivo deve estar no repositório. Adicione arquivos gerados ao .gitignore ou use Git LFS para recursos grandes.',
   'Set a line ending rule for files with mixed endings': 'Definir uma regra de fim de linha para arquivos com finais misturados',
@@ -154,6 +158,10 @@ const reportText = {
   'End each file with a newline character so tools and diffs handle it consistently.': 'Termine cada arquivo com um caractere de quebra de linha para que ferramentas e diffs o tratem de forma consistente.',
   'Remove duplicate keys from a JSON file': 'Remover chaves duplicadas de um arquivo JSON',
   'Keep one entry for each key. Most parsers silently use the last value and drop the others.': 'Mantenha uma entrada para cada chave. A maioria dos parsers usa o último valor e descarta os demais sem avisar.',
+  'Replace placeholder text left in documentation': 'Substitua o texto provisório na documentação',
+  'Finish the section or remove the placeholder text before publishing.': 'Conclua a seção ou remova o texto provisório antes de publicar.',
+  'Remove competing package-manager lockfiles': 'Remover arquivos de lock concorrentes de gerenciadores de pacotes',
+  'Keep one package manager and remove the other lockfiles in this directory. Competing lockfiles cause install drift across contributors and CI.': 'Mantenha um único gerenciador de pacotes e remova os outros arquivos de lock neste diretório. Arquivos de lock concorrentes causam divergência de instalação entre contribuidores e o CI.',
   'Remove duplicate dependency declarations': 'Remover declarações duplicadas de dependências',
   'Keep each package in a single dependency section (dependencies or devDependencies).': 'Mantenha cada pacote em apenas uma seção de dependências (dependencies ou devDependencies).',
   'Review a large module before changing it': 'Revisar um módulo grande antes de alterá-lo',
@@ -178,6 +186,8 @@ export function translateReportText(value, locale) {
   if (locale !== 'pt-BR') return value;
   return reportText[value] ?? value
     .replace(/: (\d+) lines$/, ': $1 linhas')
+    .replace(/: (\d+) files$/, ': $1 arquivos')
+    .replace(/: (\d+) file$/, ': $1 arquivo')
     .replace(/(:\d+: \w+) is not in (\S*\.env\.example)$/, '$1 não está em $2')
     .replace(/(:\d+: ".*" )\(first at line (\d+)\)$/, '$1(primeira ocorrência na linha $2)')
     .replace(/(:\d+: actions\/setup-\w+) has no (\w+-version)$/, '$1 não tem $2')

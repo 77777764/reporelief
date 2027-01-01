@@ -12,6 +12,10 @@ const normalize = path => {
 
 const labelKey = label => label.trim().replace(/\s+/g, ' ').toLowerCase();
 
+export function markdownProse(text) {
+  return visibleMarkdown(withoutComments(text.replace(/^\uFEFF/, '')));
+}
+
 function visibleMarkdown(text, { inlineCode = false } = {}) {
   const lines = text.split(/\r\n|\n|\r/);
   for (const { line, end } of fencedBlocks(text)) lines.fill('', line - 1, end);
@@ -153,6 +157,10 @@ function headingAnchor(destination) {
   } catch { /* malformed percent-encoding */ }
 }
 
+// HTML <img src="..."> badges and screenshots: the same local existence check as Markdown
+// images, since Markdown syntax cannot express them. External URLs are skipped like links.
+const htmlImagePattern = /<img(?=\s)(?:"[^"]*"|'[^']*'|[^<>"'])*?\ssrc\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s"'<>`=]+))/dgi;
+
 // With anchors, also returns links whose #fragment is missing from the supplied text of their target.
 export function missingMarkdownLinks(entries, availablePaths, { positions = false, anchors = false, onLink } = {}) {
   const known = new Set(availablePaths.map(normalize));
@@ -228,6 +236,14 @@ export function missingMarkdownLinks(entries, availablePaths, { positions = fals
     };
 
     lines.forEach((line, index) => {
+      // An image tag can sit next to a link definition, so it is read before the definition line
+      // is skipped.
+      for (const match of line.matchAll(htmlImagePattern)) {
+        const [, quoted, single, bare] = match;
+        const group = quoted !== undefined ? 1 : single !== undefined ? 2 : 3;
+        const [start, end] = match.indices[group];
+        check({ destination: quoted ?? single ?? bare, at: { line: index + 1, start, end } }, index + 1);
+      }
       if (/^ {0,3}\[[^\]]+\]:/.test(line)) return;
 
       // Deliberately bounded Markdown subset: inline links/images (balanced one-level
@@ -412,30 +428,47 @@ export function staleInlineCodePaths(entries, availablePaths) {
 }
 
 const docFilePattern = /\.(?:md|markdown|mdx|txt|rst|adoc)$/i;
-const localPathPattern = /(?:^|[^A-Za-z0-9_./\\-])((?:\/Users\/[A-Za-z0-9._-]+(?:\/[^\s)"'`<>]+)*|\/home\/[A-Za-z0-9._-]+(?:\/[^\s)"'`<>]+)*|[A-Za-z]:(?:\\|\/)Users(?:\\|\/)[A-Za-z0-9._-]+(?:(?:\\|\/)[^\s)"'`<>]+)*))/g;
+// Scripts, tests and configuration files that other contributors run on their own machine.
+const codeFilePattern = /\.(?:[cm]?[jt]sx?|py|go|rs|java|cs|cpp|c|h|rb|php|swift|kt)$/i;
+const configFilePattern = /\.(?:json|jsonc|ya?ml|toml|ini|cfg|conf|properties|xml|gradle|sh|bash|zsh|ps1|bat|cmd)$|(?:^|\/)(?:Dockerfile|Makefile|Procfile)$/i;
+// JSON and other escaped strings double the Windows separator, so one or two are accepted.
+const localPathPattern = /(?:^|[^A-Za-z0-9_./\\-])((?:\/Users\/[A-Za-z0-9._-]+(?:\/[^\s)"'`<>]+)*|\/home\/[A-Za-z0-9._-]+(?:\/[^\s)"'`<>]+)*|[A-Za-z]:(?:\\{1,2}|\/)Users(?:\\{1,2}|\/)[A-Za-z0-9._-]+(?:(?:\\{1,2}|\/)[^\s)"'`<>]+)*))/g;
 const placeholderUser = /^(?:user|username|name|your[-_]?name|your[-_]?user|example|me|dev)$/i;
+const personalPathPrefix = /^(?:\/Users\/|\/home\/|[A-Za-z]:(?:\\{1,2}|\/)Users(?:\\{1,2}|\/))([^/\\]+)/i;
 
-export function leakedLocalPaths(entries) {
+// Markdown lines lose fenced and indented code, so only prose reaches the pattern.
+function localPathFindings(source, text) {
+  const body = text.replace(/^\uFEFF/, '');
+  const lines = /\.(?:md|markdown|mdx)$/i.test(source)
+    ? visibleMarkdown(body, { inlineCode: true })
+    : body.split(/\r\n|\n|\r/);
   const findings = [];
 
-  for (const [source, text] of entries) {
-    if (!docFilePattern.test(source)) continue;
-    const isMarkdown = /\.(?:md|markdown|mdx)$/i.test(source);
-    const lines = isMarkdown
-      ? visibleMarkdown(text.replace(/^\uFEFF/, ''), { inlineCode: true })
-      : text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
-
-    for (const [index, line] of lines.entries()) {
-      localPathPattern.lastIndex = 0;
-      let match;
-      while ((match = localPathPattern.exec(line)) !== null) {
-        const snippet = match[1];
-        const userMatch = snippet.match(/^(?:\/Users\/|\/home\/|[A-Za-z]:(?:\\|\/)Users(?:\\|\/))([^/\\]+)/i);
-        if (userMatch && placeholderUser.test(userMatch[1])) continue;
-        findings.push({ source, line: index + 1, snippet });
-      }
+  for (const [index, line] of lines.entries()) {
+    localPathPattern.lastIndex = 0;
+    let match;
+    while ((match = localPathPattern.exec(line)) !== null) {
+      const snippet = match[1];
+      const userMatch = snippet.match(personalPathPrefix);
+      if (userMatch && placeholderUser.test(userMatch[1])) continue;
+      findings.push({ source, line: index + 1, snippet });
     }
   }
 
   return findings;
+}
+
+// Personal absolute paths in documentation.
+export function leakedLocalPaths(entries) {
+  return entries
+    .filter(([source]) => docFilePattern.test(source))
+    .flatMap(([source, text]) => localPathFindings(source, text));
+}
+
+// The same paths in scripts, tests and configuration, where another machine cannot resolve them.
+export function leakedCodePaths(entries) {
+  return entries
+    .filter(([source]) => !docFilePattern.test(source) &&
+      (codeFilePattern.test(source) || configFilePattern.test(source)))
+    .flatMap(([source, text]) => localPathFindings(source, text));
 }
