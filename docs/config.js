@@ -27,6 +27,7 @@ export const rules = [
   { id: 'ci.npm-build', severity: 'low', description: 'No npm build script' },
   { id: 'ci.npm-script-path', severity: 'medium', description: 'npm script with a missing local target' },
   { id: 'ci.npm-entry-path', severity: 'medium', description: 'package.json bin, main or module with a missing local target' },
+  { id: 'ci.npm-duplicate-deps', severity: 'medium', description: 'Package listed in more than one package.json dependency section' },
   { id: 'ci.node-version', severity: 'low', description: 'No supported Node.js version declared' },
   { id: 'ci.python-version', severity: 'low', description: 'No supported Python version declared' },
   { id: 'ci.setup-version', severity: 'low', description: 'Workflow setup step without a runtime version' },
