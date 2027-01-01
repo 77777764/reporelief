@@ -1000,23 +1000,45 @@ export function analyze(
   }
 
   // Either file is enough to keep line endings consistent.
-  if (!known.has('.gitattributes') && !known.has('.editorconfig')) {
-    const mixed = entries
+  const mixed = known.has('.gitattributes') || known.has('.editorconfig')
+    ? []
+    : entries
       .map(([path, content]) => ({ path, ...countLineEndings(content) }))
       .filter(({ crlf, lf }) => crlf && lf);
-    if (mixed.length) {
+  if (mixed.length) {
+    add(
+      'files.line-endings',
+      'low',
+      'Set a line ending rule for files with mixed endings',
+      mixed.map(({ path, crlf, lf }) => `${path}: ${crlf} CRLF, ${lf} LF`),
+      'Add a root .gitattributes with "* text=auto" or an .editorconfig with end_of_line, then normalize these files.',
+      mixed.map(({ path }) => ({ path }))
+    );
+  }
+
+  // A root .gitattributes that never asks Git to normalize text keeps whatever endings each
+  // platform wrote. Only a full audit can judge the repository-wide files, not a diff.
+  const gitattributes = entries.find(([path]) => path === '.gitattributes');
+  if (!scoped && gitattributes) {
+    const normalizes = gitattributes[1].split(/\r?\n/).some(line => {
+      const rule = line.trim();
+      if (!rule || rule.startsWith('#')) return false;
+      return /\btext\s*=\s*auto\b/i.test(rule) || /\beol\s*=\s*(?:lf|crlf)\b/i.test(rule);
+    });
+    if (!normalizes) {
       add(
-        'files.line-endings',
+        'files.text-auto',
         'low',
-        'Set a line ending rule for files with mixed endings',
-        mixed.map(({ path, crlf, lf }) => `${path}: ${crlf} CRLF, ${lf} LF`),
-        'Add a root .gitattributes with "* text=auto" or an .editorconfig with end_of_line, then normalize these files.',
-        mixed.map(({ path }) => ({ path }))
+        'Let Git normalize text files through .gitattributes',
+        ['.gitattributes: no "text=auto" or "eol=" rule'],
+        'Add a line such as "* text=auto" to the root .gitattributes so Git stores text files with LF endings whatever the editor writes.',
+        [{ path: '.gitattributes' }]
       );
     }
   }
 
   // Flag mixed tab/space indentation inside source files or across pure-tab vs pure-space files of the same extension when no root .editorconfig exists.
+  const mixedIndent = [];
   if (!known.has('.editorconfig')) {
     const indented = codeEntries
       .filter(([path]) => !generatedPath.test(path))
@@ -1030,11 +1052,11 @@ export function analyze(
       if (item.tabs) styles.tabs = true;
       else styles.spaces = true;
     }
-    const mixedIndent = indented.filter(item => {
+    mixedIndent.push(...indented.filter(item => {
       if (item.tabs && item.spaces) return true;
       const styles = pureStylesByExt.get(item.ext);
       return Boolean(styles && styles.tabs && styles.spaces);
-    });
+    }));
     if (mixedIndent.length) {
       add(
         'files.indentation',
@@ -1046,6 +1068,22 @@ export function analyze(
         mixedIndent.map(({ path, first }) => (first ? { path, line: first } : { path }))
       );
     }
+  }
+
+  // Neither file exists, and the repository already mixes line endings or indentation, so each
+  // editor and platform decides on its own. Consistent repositories stay quiet, and a
+  // --changed run reports the diff instead of this repository-wide gap.
+  if (!scoped && !known.has('.gitattributes') && !known.has('.editorconfig') && (mixed.length || mixedIndent.length)) {
+    const evidence = [];
+    if (mixed.length) evidence.push(`${mixed.length} text file${mixed.length === 1 ? '' : 's'} with mixed CRLF and LF endings`);
+    if (mixedIndent.length) evidence.push(`${mixedIndent.length} source file${mixedIndent.length === 1 ? '' : 's'} with mixed tabs and spaces`);
+    add(
+      'files.formatting-config',
+      'low',
+      'Declare the formatting rules contributors should share',
+      evidence,
+      'Add a root .editorconfig with end_of_line, indent_style and indent_size, or a root .gitattributes with "* text=auto", so editors and Git agree across platforms.'
+    );
   }
 
   const trailingWhitespace = [];

@@ -46,6 +46,8 @@ export const rules = [
   { id: 'files.large', severity: 'low', description: 'File over the maxFileSizeMB limit' },
   { id: 'files.empty', severity: 'low', description: 'Zero-byte file in docs/ or scripts/ other than a marker such as .gitkeep' },
   { id: 'files.scratch-dir', severity: 'low', description: 'Temporary or scratch directory such as tmp/ or logs/ tracked in the repository' },
+  { id: 'files.formatting-config', severity: 'low', description: 'Formatting already drifts with no root .editorconfig or .gitattributes' },
+  { id: 'files.text-auto', severity: 'low', description: '.gitattributes without a text=auto or eol= normalization rule' },
   { id: 'files.line-endings', severity: 'low', description: 'Mixed CRLF and LF endings with no line-ending rule file' },
   { id: 'files.indentation', severity: 'low', description: 'Mixed tab and space indentation in source files with no .editorconfig' },
   { id: 'files.trailing-whitespace', severity: 'low', description: 'Trailing whitespace in text files' },
