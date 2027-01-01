@@ -111,13 +111,42 @@ test('whitespace and newline rules respect ignore globs and severity', () => {
 });
 
 test('all file findings are translated in the Workbench', () => {
-  const report = analyze({ 'a.txt': 'a \r\nb\nc' }, [], undefined, undefined, undefined, { sizes: new Map([['b.bin', 6 * MB]]) });
+  const report = analyze({ 'a.txt': 'a \r\nb\nc', 'src/mix.js': 'function f() {\n\treturn 1;\n  return 2;\n}\n' }, [], undefined, undefined, undefined, { sizes: new Map([['b.bin', 6 * MB]]) });
   const translated = localizeReport(report, 'pt-BR');
-  for (const id of ['files.large', 'files.line-endings', 'files.trailing-whitespace', 'files.final-newline']) {
+  for (const id of ['files.large', 'files.line-endings', 'files.indentation', 'files.trailing-whitespace', 'files.final-newline']) {
     const index = report.findings.findIndex(f => f.id === id);
     assert.notEqual(translated.findings[index].title, report.findings[index].title);
     assert.notEqual(translated.findings[index].action, report.findings[index].action);
   }
+});
+
+test('mixed tab and space indentation in source files is reported unless root .editorconfig exists', () => {
+  const withinFile = {
+    'src/mix.js': 'function demo() {\n\tconst a = 1;\n  return a;\n}\n',
+    'src/jsdoc.js': '/**\n * Tab indented with aligned comment.\n */\nfunction ok() {\n\treturn 1;\n}\n'
+  };
+  const [finding, ...rest] = found('files.indentation', withinFile);
+  assert.deepEqual(rest, []);
+  assert.equal(finding.priority, 'low');
+  assert.deepEqual(finding.evidence, ['src/mix.js: 1 tab, 1 space']);
+  assert.deepEqual(found('files.indentation', { ...withinFile, '.editorconfig': 'root = true\n' }), []);
+  assert.equal(found('files.indentation', { ...withinFile, 'sub/.editorconfig': 'root = true\n' }).length, 1, 'only root .editorconfig counts');
+  assert.deepEqual(found('files.indentation', withinFile, { config: { severity: { 'files.indentation': 'off' } } }), []);
+  assert.deepEqual(found('files.indentation', { 'src/jsdoc.js': withinFile['src/jsdoc.js'] }), []);
+
+  // Cross-file mismatch within the same extension is reported, while Go tabs + JS spaces stay clean.
+  const crossFile = {
+    'src/a.js': 'function a() {\n\treturn 1;\n}\n',
+    'src/b.js': 'function b() {\n  return 2;\n}\n'
+  };
+  assert.deepEqual(found('files.indentation', crossFile)[0].evidence, ['src/a.js: 1 tab', 'src/b.js: 1 space']);
+  assert.deepEqual(found('files.indentation', { ...crossFile, '.editorconfig': '' }), []);
+
+  const differentLangs = {
+    'src/app.js': 'function app() {\n  return 1;\n}\n',
+    'cmd/main.go': 'func main() {\n\tprintln(1)\n}\n'
+  };
+  assert.deepEqual(found('files.indentation', differentLangs), []);
 });
 
 test('the CLI ignores binary files and ignore globs for whitespace findings', async t => {

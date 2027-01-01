@@ -114,6 +114,37 @@ function countLineEndings(content) {
   return { crlf, lf };
 }
 
+// Count lines indented with leading tabs vs. two or more leading spaces,
+// ignoring blank lines and aligned block-comment continuations (" * ...").
+function countIndentation(content) {
+  let tabs = 0, spaces = 0, first = 0, line = 1;
+  let i = 0;
+  while (i < content.length) {
+    let end = content.indexOf('\n', i);
+    if (end === -1) end = content.length;
+    const lineEnd = end > i && content[end - 1] === '\r' ? end - 1 : end;
+    let p = i;
+    let hasTab = false, spaceCount = 0;
+    while (p < lineEnd && (content[p] === '\t' || content[p] === ' ')) {
+      if (content[p] === '\t') hasTab = true;
+      else spaceCount++;
+      p++;
+    }
+    if (p < lineEnd && content[p] !== '*') {
+      if (hasTab) {
+        tabs++;
+        if (!first && spaces) first = line;
+      } else if (spaceCount >= 2) {
+        spaces++;
+        if (!first && tabs) first = line;
+      }
+    }
+    line++;
+    i = end + 1;
+  }
+  return { tabs, spaces, first };
+}
+
 // Count non-empty lines ending in spaces or tabs, and the first line number.
 function countTrailingWhitespace(content, markdown) {
   let count = 0, first = 0, line = 1;
@@ -852,6 +883,38 @@ export function analyze(
         mixed.map(({ path, crlf, lf }) => `${path}: ${crlf} CRLF, ${lf} LF`),
         'Add a root .gitattributes with "* text=auto" or an .editorconfig with end_of_line, then normalize these files.',
         mixed.map(({ path }) => ({ path }))
+      );
+    }
+  }
+
+  // Flag mixed tab/space indentation inside source files or across pure-tab vs pure-space files of the same extension when no root .editorconfig exists.
+  if (!known.has('.editorconfig')) {
+    const indented = codeEntries
+      .filter(([path]) => !generatedPath.test(path))
+      .map(([path, content]) => ({ path, ext: path.slice(path.lastIndexOf('.')).toLowerCase(), ...countIndentation(content) }))
+      .filter(({ tabs, spaces }) => tabs || spaces);
+    const pureStylesByExt = new Map();
+    for (const item of indented) {
+      if (item.tabs && item.spaces) continue;
+      let styles = pureStylesByExt.get(item.ext);
+      if (!styles) pureStylesByExt.set(item.ext, styles = { tabs: false, spaces: false });
+      if (item.tabs) styles.tabs = true;
+      else styles.spaces = true;
+    }
+    const mixedIndent = indented.filter(item => {
+      if (item.tabs && item.spaces) return true;
+      const styles = pureStylesByExt.get(item.ext);
+      return Boolean(styles && styles.tabs && styles.spaces);
+    });
+    if (mixedIndent.length) {
+      add(
+        'files.indentation',
+        'low',
+        'Set an indentation rule for source files with mixed tabs and spaces',
+        mixedIndent.map(({ path, tabs, spaces }) =>
+          tabs && spaces ? `${path}: ${tabs} tab, ${spaces} space` : tabs ? `${path}: ${tabs} tab` : `${path}: ${spaces} space`),
+        'Add a root .editorconfig with indent_style and indent_size, then normalize indentation in these files.',
+        mixedIndent.map(({ path, first }) => (first ? { path, line: first } : { path }))
       );
     }
   }
