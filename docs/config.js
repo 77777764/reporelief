@@ -47,6 +47,8 @@ export const rules = [
   { id: 'files.indentation', severity: 'low', description: 'Mixed tab and space indentation in source files with no .editorconfig' },
   { id: 'files.trailing-whitespace', severity: 'low', description: 'Trailing whitespace in text files' },
   { id: 'files.final-newline', severity: 'low', description: 'Text file missing its final newline' },
+  { id: 'files.shebang', severity: 'low', description: 'Executable script without a shebang line' },
+  { id: 'files.script-crlf', severity: 'low', description: 'CRLF line endings in an executable script' },
   { id: 'files.json-duplicate-key', severity: 'medium', description: 'Duplicate keys in a JSON file' },
   { id: 'size', severity: 'medium', description: 'Source file over 400 lines' },
   { id: 'debt', severity: 'low', description: 'TODO, FIXME or HACK markers in source files without an issue reference' },

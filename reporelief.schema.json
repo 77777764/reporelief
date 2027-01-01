@@ -75,6 +75,8 @@
         "files.indentation": { "$ref": "#/$defs/level" },
         "files.trailing-whitespace": { "$ref": "#/$defs/level" },
         "files.final-newline": { "$ref": "#/$defs/level" },
+        "files.shebang": { "$ref": "#/$defs/level" },
+        "files.script-crlf": { "$ref": "#/$defs/level" },
         "files.json-duplicate-key": { "$ref": "#/$defs/level" },
         "size": { "$ref": "#/$defs/level" },
         "debt": { "$ref": "#/$defs/level" },

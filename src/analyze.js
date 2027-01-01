@@ -17,6 +17,20 @@ const regexLiteral = /(?:[=(:,!?]|\b(?:return|throw|case)\b)\s*\/(?![*/])(?:\\[^
 const jsTextTokens = new RegExp(stringsAndComments.source + '|' + regexLiteral.source, 'g');
 const generatedPath = /(?:^|\/)(?:dist|build|vendor|generated|__generated__|fixtures?|__fixtures__)\/|\.min\.[cm]?js$/i;
 
+// Scripts are recognized from their path, their content and, in the CLI, their file mode.
+const shellScriptPattern = /\.(?:sh|bash|zsh|ksh|dash)$/i;
+const scriptExtension = /\.(?:[cm]?[jt]sx?|py|rb|pl|php|sh|bash|zsh|ksh|dash)$/i;
+const interpreterLines = new Map([
+  ['js', '#!/usr/bin/env node'], ['mjs', '#!/usr/bin/env node'], ['cjs', '#!/usr/bin/env node'],
+  ['py', '#!/usr/bin/env python3'], ['rb', '#!/usr/bin/env ruby'], ['pl', '#!/usr/bin/env perl'],
+  ['php', '#!/usr/bin/env php'], ['bash', '#!/usr/bin/env bash'], ['zsh', '#!/usr/bin/env zsh']
+]);
+
+function interpreterLine(path) {
+  const dot = path.lastIndexOf('.');
+  return dot > path.lastIndexOf('/') ? interpreterLines.get(path.slice(dot + 1).toLowerCase()) ?? '#!/bin/sh' : '#!/bin/sh';
+}
+
 function emptyCatchLines(path, content) {
   if (!content.includes('catch') || !/\.(?:[cm]?[jt]s|[jt]sx)$/i.test(path) || generatedPath.test(path) || /@generated\b/.test(content.slice(0, 500))) return [];
 
@@ -357,7 +371,7 @@ export function analyze(
   config = parseConfig(files[configName], parseIgnoreFile(files[ignoreFileName])),
   // The copyright check needs the year from the caller, so equal input gives an equal report.
   // Sizes maps paths to bytes, including files that are not read as text.
-  { includeLocations = false, currentYear, scoped = false, sizes = new Map(), directories = new Set() } = {}
+  { includeLocations = false, currentYear, scoped = false, sizes = new Map(), directories = new Set(), executables = new Set() } = {}
 ) {
   const entries = Object.entries(files).map(([path, content]) => [
     normalizePath(path),
@@ -995,6 +1009,59 @@ export function analyze(
       missingFinalNewline.map(path => `${path}: missing final newline`),
       'End each file with a newline character so tools and diffs handle it consistently.',
       missingFinalNewline.map(path => ({ path }))
+    );
+  }
+
+  // Only paths, contents and (in the CLI) file modes are known, so a script counts as
+  // executable when package.json "bin" declares it, it sits in a bin/ folder, it has a
+  // shell script extension, or the file mode is executable. A leading shebang also marks a
+  // file as a script. A carriage return in the shebang line breaks execution on Unix.
+  const declaredBin = new Set();
+  for (const [path, { manifest }] of manifests) {
+    const bin = manifest?.bin;
+    const targets = typeof bin === 'string' ? [bin] : bin && typeof bin === 'object' && !Array.isArray(bin) ? Object.values(bin) : [];
+    for (const target of targets) {
+      const resolved = typeof target === 'string' && target.trim() && !/^(?:[a-z][a-z\d+.-]*:|[\\/])/i.test(target.trim())
+        ? resolveScriptPath(path, target.trim()) : null;
+      if (!resolved) continue;
+      declaredBin.add(resolved);
+      if (!/\.[^/]+$/.test(resolved)) for (const ext of ['.js', '.mjs', '.cjs', '.sh']) declaredBin.add(resolved + ext);
+    }
+  }
+  const executablePaths = new Set([...executables].map(normalizePath));
+  const scriptFiles = [];
+  for (const [path, content] of entries) {
+    if (!content || generatedPath.test(path) || /(?:^|\/)node_modules\//.test(path)) continue;
+    const shebang = content.startsWith('#!');
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    const executable = declaredBin.has(path) ||
+      (/(?:^|\/)bin\/[^/]+$/.test(path) && (scriptExtension.test(path) || !/\.[^/]+$/.test(name))) ||
+      shellScriptPattern.test(path) || (executablePaths.has(path) && scriptExtension.test(path));
+    if (!executable && !shebang) continue;
+    scriptFiles.push({ path, content, shebang, executable });
+  }
+  const missingShebang = scriptFiles.filter(({ executable, shebang }) => executable && !shebang);
+  if (missingShebang.length) {
+    add(
+      'files.shebang',
+      'low',
+      'Add a shebang line to executable scripts',
+      missingShebang.map(({ path }) => `${path}: no shebang line; start the file with ${interpreterLine(path)}`),
+      'Start each executable script with an interpreter line such as #!/usr/bin/env node or #!/bin/sh, so the shell knows which runtime to use.',
+      missingShebang.map(({ path }) => ({ path, line: 1 }))
+    );
+  }
+  const crlfScripts = scriptFiles
+    .map(({ path, content }) => ({ path, ...countLineEndings(content) }))
+    .filter(({ crlf }) => crlf);
+  if (crlfScripts.length) {
+    add(
+      'files.script-crlf',
+      'low',
+      'Save executable scripts with LF line endings',
+      crlfScripts.map(({ path, crlf }) => `${path}: ${crlf} CRLF ${crlf === 1 ? 'line' : 'lines'}`),
+      'Normalize these scripts to LF. A carriage return at the end of the shebang line makes /usr/bin/env and /bin/sh look for an interpreter whose name ends in \\r.',
+      crlfScripts.map(({ path }) => ({ path }))
     );
   }
 
