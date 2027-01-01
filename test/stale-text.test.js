@@ -114,3 +114,31 @@ test('long lines are read in linear time', () => {
     report({ 'package.json': pkg('tool', '2.0.0'), 'README.md': text });
   assert.ok(performance.now() - started < 3_000);
 });
+
+test('placeholder text in README and docs is reported outside code blocks', () => {
+  const files = {
+    'README.md': [
+      '# Tool',
+      'Lorem ipsum dolor sit amet.',
+      '```md',
+      'TODO: example inside a fenced block',
+      '```',
+      'Use `TBD` in templates when unknown.',
+      '<!-- Coming soon: hidden note -->',
+      '## Roadmap',
+      'Coming soon'
+    ].join('\n'),
+    'docs/guide.md': 'TODO: document flags\nStatus: TBD\n',
+    'CHANGELOG.md': 'TBD entry in history\n',
+    'src/app.js': '// TODO: not a doc file\n'
+  };
+  assert.deepEqual(evidence('docs.placeholder', files), [
+    'README.md:2: Lorem ipsum',
+    'README.md:9: Coming soon',
+    'docs/guide.md:1: TODO:',
+    'docs/guide.md:2: TBD'
+  ]);
+  for (const item of found('docs.placeholder', files)) {
+    assert.equal(item.priority, 'low');
+  }
+});

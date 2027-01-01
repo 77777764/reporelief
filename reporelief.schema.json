@@ -48,6 +48,7 @@
         "docs.copyright": { "$ref": "#/$defs/level" },
         "docs.version": { "$ref": "#/$defs/level" },
         "docs.env-example": { "$ref": "#/$defs/level" },
+        "docs.placeholder": { "$ref": "#/$defs/level" },
         "docs.local-paths": { "$ref": "#/$defs/level" },
         "ci.missing": { "$ref": "#/$defs/level" },
         "ci.npm-test": { "$ref": "#/$defs/level" },

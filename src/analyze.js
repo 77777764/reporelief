@@ -4,7 +4,7 @@ import { duplicateJsonKeys } from './json-keys.js';
 import { fenceProblems } from './markdown-fences.js';
 import { emptyLinks, githubSlug, leakedLocalPaths, markdownWorkflowBadgeUrls, missingMarkdownLinks, orphanedDocs, placeholderSlug, staleInlineCodePaths } from './markdown-links.js';
 import { unversionedSetups } from './setup-versions.js';
-import { staleCopyrights, staleVersions } from './stale-text.js';
+import { placeholderDocs, staleCopyrights, staleVersions } from './stale-text.js';
 import { outdatedActions } from './workflow-actions.js';
 
 const sourcePattern =
@@ -544,6 +544,17 @@ export function analyze(
       [`${leak.source}:${leak.line}: ${leak.snippet}`],
       'Replace personal absolute local paths with repository-relative paths or explicit placeholders.',
       [{ path: leak.source, line: leak.line }]
+    );
+  }
+
+  for (const item of placeholderDocs(entries)) {
+    add(
+      `docs.placeholder:${item.path}:${item.line}`,
+      'low',
+      'Replace placeholder text left in documentation',
+      [`${item.path}:${item.line}: ${item.phrase}`],
+      'Finish the section or remove the placeholder text before publishing.',
+      [{ path: item.path, line: item.line }]
     );
   }
 

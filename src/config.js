@@ -21,6 +21,7 @@ export const rules = [
   { id: 'docs.copyright', severity: 'low', description: 'Outdated copyright year range' },
   { id: 'docs.version', severity: 'low', description: 'Outdated version mentioned in the docs' },
   { id: 'docs.env-example', severity: 'low', description: 'Environment key missing from the example file' },
+  { id: 'docs.placeholder', severity: 'low', description: 'Placeholder text left in README or docs' },
   { id: 'ci.missing', severity: 'high', description: 'No GitHub Actions workflow found' },
   { id: 'ci.npm-test', severity: 'medium', description: 'Missing or placeholder npm test script' },
   { id: 'ci.npm-lint', severity: 'low', description: 'No npm lint script' },

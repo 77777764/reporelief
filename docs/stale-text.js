@@ -76,3 +76,36 @@ export function staleVersions(entries) {
   }
   return stale;
 }
+
+const placeholderTarget = /(?:^|\/)readme\.(?:md|markdown|mdx)$|^docs\/.+\.(?:md|markdown|mdx)$/i;
+const placeholderPhrase = /\b(?:lorem\s+ipsum\b|TODO\s*:|TBD\b|coming\s+soon\b)/i;
+const inlineCode = /`[^`]*`/g;
+const inlineComment = /<!--.*?-->/g;
+const fenceMarker = /^ {0,3}(`{3,}|~{3,})/;
+
+/**
+ * Find unfinished placeholder phrases (lorem ipsum, TODO:, TBD, coming soon)
+ * in README and docs Markdown files outside fenced code blocks and inline code.
+ */
+export function placeholderDocs(entries) {
+  const hits = [];
+  for (const [path, text] of entries) {
+    if (!placeholderTarget.test(path) || historyPage.test(path)) continue;
+    let fence;
+    for (const [index, line] of lines(text).entries()) {
+      const marker = fenceMarker.exec(line);
+      if (marker) {
+        if (!fence) fence = marker[1];
+        else if (marker[1][0] === fence[0] && marker[1].length >= fence.length && line.slice(marker[0].length).trim() === '') {
+          fence = undefined;
+        }
+        continue;
+      }
+      if (fence) continue;
+      const prose = line.replace(inlineComment, '').replace(inlineCode, '');
+      const match = placeholderPhrase.exec(prose);
+      if (match) hits.push({ path, line: index + 1, phrase: match[0] });
+    }
+  }
+  return hits;
+}
