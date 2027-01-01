@@ -206,6 +206,23 @@ Use `--json` or `--changed` separately for the full report or a change review.
 
 `--changed` uses `git diff BASE...HEAD`. It requires the base revision in the target repository and excludes uncommitted changes. A comparison against the current branch produces no changed files.
 
+For a smaller audit, put the directory first and use `--only-changed [BASE]`:
+
+```bash
+# Check current contents of tracked files that differ from HEAD.
+node bin/reporelief.js . --only-changed --json
+
+# Check only the paths this branch changed since it diverged from main.
+node bin/reporelief.js packages/web --only-changed main --fail-on high
+```
+
+With a base, Git selects paths from `BASE...HEAD`. The audit reads their current
+working-tree contents, so edits to other paths stay out. Deleted files appear
+in the change plan. A missing revision fails the command. Without Git or
+outside a repository, the CLI warns and runs a full audit. These scoped
+audits have the same link and inventory limits as `--diff-only` below.
+Use `--changed BASE` instead to review unchanged callers of renamed pages.
+
 Use `--diff-only` to read the working-tree contents of staged and unstaged
 tracked changes. RepoRelief still indexes paths for link targets and test names.
 It only checks an anchor or documented install version when the relevant target
